@@ -96,11 +96,23 @@ class FileBasedStorage:
         if file_name is not None and data is None:
             shutil.copy(file_name, path)
         elif data is not None and file_name is None:
-            with open(path, 'w') as o:
-                o.write(data)
+            with open(path, 'wb') as o:
+                o.write(data.encode() if isinstance(data, str) else data)
         else:
             raise AttributeError()
         return path
+
+    def read(self, object_name):
+        with open(self.get_path(object_name), 'rb') as i:
+            return i.read()
+
+    def list(self, prefix):
+        """The names of all the objects under a prefix that ends with a slash"""
+        return set(
+            os.path.relpath(os.path.join(directory, name), self.base_path)
+            for directory, _, names in os.walk(self.get_path(prefix))
+            for name in names
+        )
 
     def delete(self, object_name):
         if self.exists(object_name):
@@ -183,6 +195,17 @@ class ObjectStorage(FileBasedStorage):
                     content_type=content_type, attempt=attempt)
             else:
                 raise
+
+    def read(self, object_name):
+        if not self.s3:
+            return super(ObjectStorage, self).read(object_name)
+        return self.s3.get_object(Bucket=self.bucket_name, Key=object_name)['Body'].read()
+
+    def list(self, prefix):
+        if not self.s3:
+            return super(ObjectStorage, self).list(prefix)
+        pages = self.s3.get_paginator('list_objects_v2').paginate(Bucket=self.bucket_name, Prefix=prefix)
+        return set(item['Key'] for page in pages for item in page.get('Contents', []))
 
     def internal_delete(self, object_name):
         self.s3.delete_object(Bucket=self.bucket_name, Key=object_name)
