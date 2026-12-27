@@ -6,7 +6,7 @@ quarterly-contract-spending-report-uris:
       parameters:
         name: quarterly-contract-spending-report-uris
         title: Quarterly Contact Spending Report URIs
-        revision: 2019-02
+        revision: '2026-12-27'
     - flow: collect_report_uris
       parameters:
         target-resource:
@@ -43,145 +43,41 @@ quarterly-contract-spending-reports:
       parameters:
         name: quarterly-contract-spending-reports
         title: Quarterly Contract Spending Reports
-    - run: reports_to_resources
+        # Bump when report_columns.py, report_workbook.py or report_archive.py change
+        revision: '2026-12-27'
+    - flow: load_reports
       parameters:
-        input-pipeline: ./procurement/spending/quarterly-contract-spending-report-uris
-        db-table: quarterly_contract_spending_reports
-        error-db-table: quarterly_contract_spending_reports_errors
-    # - run: sample
-    - run: stream_remote_resources
-    - run: add_dummy_report
-    - run: fix_bad_spaces
-    # - run: throttle_resources
-    #   parameters:
-    #     sleep-seconds: 2
-    - run: concatenate
-      parameters:
-        sources: "report_[0-9_]+"
-        target:
-          name: quarterly-contract-spending-reports
-        fields:
-          executed:
-            - ביצוע חשבוניות במטבע מקומי כולל מע"מ והצמדות
-            - ביצוע חשבוניות  מצטבר כולל מע"מ והצמדות
-            - ביצוע חשבוניות במטבע מקומי כולל מע"מ והצ
-            - ביצוע חשבוניות במטבע מקומי כולל מע"מ והצ בש"ח
-            - ביצוע חשבוניות כולל מע"מ
-            - ביצוע חשבוניות במטבע מקומי כולל מע"מ
-            - ביצוע ערך קבלות הטובין במט"מ
-            - ביצוע חשבו
-          manof_ref:
-            - מס' פנייה במנו"ף/מנור"
-            - מס' פנייה במנו"ף/מנור
-          volume:
-            - ערך ההזמנה כולל מע"מ
-            - ערך ההזמנה כולל מע"מ בש"ח
-            - ערך הזמנה במ.ט.מ
-            - ערך ההזמנה
-          purchase_method:
-            - אופן רכישה
-            - אופן רכישה מעודכן
-            - אופן רכישה מקור
-          sensitive_order:
-            - הזמנה רגישה
-            - הזמנה רגיש
-          order_id:
-            - הזמנת רכש
-            - מספר הזמנה
-            - מסמך רכש	
-          currency:
-            - מטבע
-            - מטבע חשבונית
-          purpose:
-            - מטרת התקשרות
-            - מטרת התקשרות (חדש)
-            - תאור התחייבות (מרכבה)
-            - תאור ההזמנה
-            - מטרת התקשרות + תאור התחייבות
-            - מטרת התקשרות-הטור לדיווח
-          exemption_reason:
-            - סיבת פטור
-          end_date:
-            - סיום תקופת תוקף
-          purchasing_unit_code:
-            - קבוצה רוכשת
-          supplier_code:
-            - קוד ספק
-            - קוד חברה
-            - מספר מזהה
-          purchasing_unit:
-            - שם אתר
-          supplier_name:
-            - שם הספק
-          publisher:
-            - שם חברה
-            - שם חברה/אתר
-          buyer_description:
-            - תאור של ארגון רכש
-          order_date:
-            - תאריך יצירת ההזמנה
-            - תאריך יצירת הזמנה
-          start_date:
-            - התחלת תקופת תוקף
-          budget_title:
-            - תיאור תקנה תקציבית
-          budget_code:
-            - תקנה תקציבית
-            - תקנה
-            - פריט התחייבות
-          explanation:
-            - הבהרות
-            - תיאור חומר
-          report_error:
-            - error
-          company_id:
-            - מספר ח"פ
-
-          report-date: []
-          report-title: []
-          report-publisher: []
-          report-url: []
-          report-year: []
-          report-period: []
-          revision: []
-
-    - run: fix-report-values
-    - run: set_types
-      parameters:
-        resources: quarterly-contract-spending-reports
-        types:
-          executed:
-            type: number
-          volume:
-            type: number
-          end_date:
-            type: date
-          start_date:
-            type: date
-          order_date:
-            type: date
-          sensitive_order:
-            type: boolean
-          revision:
-            type: integer
-    - run: set_primary_key
-      parameters:
-        quarterly-contract-spending-reports:
-          - report-url
-          - order_id
-          - budget_code
-    - run: dump.to_sql
-      parameters:
-        tables:
-          quarterly_contract_spending_reports:
-            resource-name: quarterly-contract-spending-reports
-            mode: update
-          quarterly_contract_spending_reports_errors:
-            resource-name: report-loading-results
-    - run: drop_all_rows
+        reports: /var/datapackages/procurement/spending/quarterly-contract-spending-report-uris/datapackage.json
+        resource: quarterly-contract-spending-reports
+        table: quarterly_contract_spending_reports
+        status-resource: report-loading-results
+        status-table: quarterly_contract_spending_reports_errors
     - run: dump.to_path
       parameters:
         out-path: /var/datapackages/procurement/spending/quarterly-contract-spending-reports
+
+
+quarterly-contract-spending-reports-check:
+  title: בדיקת קליטה של דוחות התקשרויות רבעוניים
+  description: >
+    נכשל כשחלק גדול מהדוחות האחרונים לא נקלט, או נקלט בלי סכומי ביצוע - בדרך כלל כי המשרדים עברו לתבנית חדשה,
+    ויש להוסיף את הכותרות שלה ל-report_columns.py. אף צינור לא תלוי בבדיקה הזו.
+  dependencies:
+    - pipeline: ./procurement/spending/quarterly-contract-spending-reports
+  pipeline:
+    - run: add_metadata
+      parameters:
+        name: quarterly-contract-spending-reports-check
+        title: Recent contract reports that have no paid amounts
+    - flow: check_reports
+      parameters:
+        reports: /var/datapackages/procurement/spending/quarterly-contract-spending-reports/datapackage.json
+        status-resource: report-loading-results
+        days: 180
+        max-bad-share: 0.2
+    - run: dump.to_path
+      parameters:
+        out-path: /var/datapackages/procurement/spending/quarterly-contract-spending-reports-check
 
 
 quarterly-contract-spending-reports-data:
@@ -223,7 +119,7 @@ latest-contract-spending:
         title: התקשרויות רכש ממשלתיות
         description: >
           אנו סוכמים מידע מתוך הדוחות הרבעוניים לתוך טבלה המכילה את המידע העדכני ביותר.
-        revision: 2023-11-23
+        revision: '2026-12-27'
     - run: add_sql_resource
       parameters:
         datapackage: /var/datapackages/procurement/tenders/processed/datapackage.json
@@ -312,6 +208,9 @@ latest-contract-spending:
             aggregate: array
           publisher_key:
             aggregate: last
+    - run: fill_missing_amounts
+      parameters:
+        resource: quarterly-contract-spending-reports
     - run: join_tenders_and_contracts
     - run: rename_resource
       parameters:
@@ -422,12 +321,15 @@ latest-contract-spending:
     - run: dump_to_path
       parameters:
         out-path: /var/datapackages/procurement/spending/latest-contract-spending
-    - run: dump.to_sql
+    - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           contract_spending:
             resource-name: contract-spending
-            mode: update
+            indexes_fields:
+              - [entity_id]
+              - [budget_code]
+              - [tender_key]
 
 
 spending-by-entity:

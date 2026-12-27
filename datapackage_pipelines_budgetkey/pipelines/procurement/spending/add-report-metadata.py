@@ -3,13 +3,14 @@ from fuzzywuzzy import fuzz
 
 from datapackage_pipelines.wrapper import process
 
+from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_period import report_period
+
 
 def process_row(row, *_):
     title = row.get('report-title')
     publisher = row.get('report-publisher')
 
     # Fix bad hyphens
-    title = title.replace('–', '-')
     title = title.replace('–', '-')
 
     # Calculate subunit
@@ -21,27 +22,13 @@ def process_row(row, *_):
     if title.startswith('תקשרויות '):
         title = 'ה' + title
 
+    year, period = report_period(title, row['report-url'], row['report-date'])
     row.update({
-        'report-year': None,
-        'report-period': None,
+        'report-year': year,
+        'report-period': period,
         'report-title': title,
         'report-subunit': subunit
     })
-
-    # Calculate report period
-    if title.startswith('התקשרויות ') or title.startswith(u'דו'):
-        preamble = title[10:]
-        year = re.findall('20[0-9][0-9]',preamble)
-        if len(year) == 1:
-            preamble = preamble.replace(year[0], '')
-            year = int(year[0])
-            period = re.findall('רבעון ([0-9]+)', preamble)
-            if len(period) == 1:
-                period = int(period[0])
-            else:
-                period = None
-            row['report-year'] = year
-            row['report-period'] = period
     return row
 
 
