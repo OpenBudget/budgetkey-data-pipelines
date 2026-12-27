@@ -18,23 +18,42 @@ HEADERS = {
 }
 
 
-def get_offices():
-    url='https://www.gov.il/he/Departments/DynamicCollectors/repository-of-answers?skip=0'
+OFFICES_URL = 'https://www.gov.il/he/Departments/DynamicCollectors/repository-of-answers?skip=0'
+FORM_SELECTOR = 'div[name=form]'
+
+
+def offices_page_requests():
+    return requests.get(OFFICES_URL, headers=HEADERS, timeout=60).text
+
+
+def offices_page_chrome():
+    gcd = google_chrome_driver(initial=OFFICES_URL, wait=False)
     try:
-        text = requests.get(url, headers=HEADERS).text
-        # text=requests.get(url, headers=headers).text
-        page = pq(text)
-        forms = page.find('div[name=form]')
-        assert len(forms) > 0, 'No forms found'
-    except Exception as e:
-        gcd = google_chrome_driver(initial=url, wait=False)
-        gcd.driver.get(url)
-        page = gcd.driver.page_source
-        page = pq(text)
-        forms = page.find('div[name=form]')
-        if len(forms) == 0:
-            fallback = Path(__file__).with_name('fallback-offices.html').read_text(encoding='utf-8')
-            forms = pq(fallback)
+        return gcd.html(OFFICES_URL)
+    finally:
+        gcd.teardown()
+
+
+def offices_page_saved():
+    return Path(__file__).with_name('fallback-offices.html').read_text(encoding='utf-8')
+
+
+def find_offices_form():
+    for source in (offices_page_requests, offices_page_chrome, offices_page_saved):
+        try:
+            # Wrapped, as the saved page is the form element itself and find() only looks at descendants
+            forms = pq('<div/>').append(pq(source())).find(FORM_SELECTOR)
+            if len(forms) > 0:
+                print(f'Using offices from {source.__name__}')
+                return forms
+            print(f'No offices form in {source.__name__}')
+        except Exception as e:
+            print(f'Failed to get offices from {source.__name__}: {e!r}')
+    raise Exception('No forms found')
+
+
+def get_offices():
+    forms = find_offices_form()
     el = forms[0]
     cfg = el.attrib['ng-init']
     cfg = cfg.split('OfficeMultiChoiseValues": ')[1]
