@@ -78,8 +78,9 @@ def update_db(email, result):
 def process_row(row, row_index,
                 spec, resource_index,
                 parameters, stats):
-    logging.info('ROW: %r', row)
+    # The logs are public, so no address or saved search may be written to them
     items = row['items']
+    logging.info('ROW #%s: %d saved searches', row_index, len(items))
     sections = []
     stats.setdefault('subscriptions', 0)
     stats.setdefault('errors', 0)
@@ -114,7 +115,7 @@ def process_row(row, row_index,
             sections=sections,
             email=row['email']
         )
-        logging.info('DATAS: #%s - %r', row_index, ret)
+        logging.info('SENDING #%s: %d sections', row_index, len(sections))
         for retry in range(2):
             try:
                 result = requests.post('http://budgetkey-emails:8000/',
@@ -125,21 +126,20 @@ def process_row(row, row_index,
                     stats['sent'] += 1
                     result = result.json()
                     update_db(row['email'], json.dumps(result))
-                    logging.info('RESULT #%d: %r', retry, result)
+                    logging.info('RESULT #%d: sent', retry)
                     break
                 else:
                     stats['errors'] += 1
-                    result = '%s: %s' % (result.status_code, result)
+                    result = 'status %s' % result.status_code
             except Exception as e:
-                result = str(e)
+                result = type(e).__name__     # The message of a DB error has the address in it
             stats['errors'] += 1
             logging.info('RESULT #%d: %r', retry, result)
             time.sleep(60)
     else:
         stats.setdefault('skipped', 0)
         stats['skipped'] += 1
-        logging.info('SKIPPING %s as has no relevant subscriptions',
-                     row['email'])
+        logging.info('SKIPPING #%s as has no relevant subscriptions', row_index)
 
 
 if __name__ == '__main__':
