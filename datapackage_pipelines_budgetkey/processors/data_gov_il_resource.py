@@ -6,7 +6,7 @@ from dataflows import Flow, load, update_resource
 from datapackage_pipelines.wrapper import ingest
 from datapackage_pipelines.utilities.flow_utils import spew_flow
 
-from datapackage_pipelines_budgetkey.common.data_gov_il import get_resource, get_resource_by_id
+from datapackage_pipelines_budgetkey.common.data_gov_il import LazyDriver, get_resource, get_resource_by_id
 from datapackage_pipelines_budgetkey.common.google_chrome import google_chrome_driver
 
 
@@ -21,8 +21,8 @@ def add_source(title, path):
     return func
 
 
-def get_gcd():
-    return google_chrome_driver()
+# One driver for all the resources read in this process, created only if it's needed
+get_gcd = LazyDriver(google_chrome_driver)
 
 
 def flow(parameters):
