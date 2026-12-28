@@ -32,5 +32,5 @@ jobs:
         GUIDESTAR_USERNAME: ${{ secrets.GUIDESTAR_USERNAME }}
         GUIDESTAR_PASSWORD: ${{ secrets.GUIDESTAR_PASSWORD }}
       run: |
-        docker build -t budgetkey-data-pipelines-tests tests
-        docker run -e GUIDESTAR_USERNAME=$GUIDESTAR_USERNAME -e GUIDESTAR_PASSWORD=$GUIDESTAR_PASSWORD -v `pwd`/tests:/testenv/tests budgetkey-data-pipelines-tests
+        docker build -t budgetkey-data-pipelines-tests -f tests/Dockerfile .
+        docker run -e GUIDESTAR_USERNAME -e GUIDESTAR_PASSWORD budgetkey-data-pipelines-tests

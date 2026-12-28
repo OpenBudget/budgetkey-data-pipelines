@@ -1,7 +1,14 @@
+# Build this from the root of the repo: docker build -f tests/Dockerfile .
 FROM budgetkey/budgetkey-data-pipelines:latest
 
 USER root
-RUN apt-get update && apt-get install -y build-essential libxml2-dev libxslt-dev libffi-dev libssl-dev && mkdir -p /testenv
+# Test the code of this checkout, not the code that's already in the image
+# (which is of the last deployed version).
+COPY . /testenv
 WORKDIR /testenv
-RUN cp -r /Makefile /setup.py /tox.ini /VERSION.txt /datapackage_pipelines_budgetkey /testenv && make install
-ENTRYPOINT ["sh", "-c", "make clean && make test"]
+ENV PYTHONPATH=/testenv
+# The tests run in the image's own Python environment, the same one as in production.
+# A separate environment (tox, virtualenv) would need to install celery 4 again,
+# and pip 24.1 and later refuses to do that.
+RUN make install
+ENTRYPOINT ["make", "test"]

@@ -138,6 +138,7 @@ $ sudo apt-get install build-essential python3-dev libxml2-dev libxslt1-dev libl
 $ python --version
 Python 3.6.0+
 $ sudo mkdir -p /var/datapackages && sudo chown $USER /var/datapackages/
+$ pip install "pip<24.1"  # later versions refuse to install celery 4
 $ make install
 $ budgetkey-dpp
 INFO    :Main                            :Skipping redis connection, host:None, port:6379
@@ -166,19 +167,10 @@ $ make test
 
 ##### run a specific test / modify test arguments
 
-any arguments added to tox will be added to the underlying py.test command
+run pytest directly (`make install` installs it), with any of its arguments
 
 ```
-$ tox tests/tenders/test_fixtures.py
-```
-
-tox can be a bit slow, especially when doing tdd
-
-to run tests faster you can run py.test directly, but you will need to setup the test environment first
-
-```
-$ pip install pytest
-$ py.test tests/tenders/test_fixtures.py -svk test_tenders_fixtures_publishers
+$ python -m pytest tests/processors/test_fingerprint.py -svk test_special_cases
 ```
 
 ## Using Docker Compose

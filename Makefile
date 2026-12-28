@@ -4,7 +4,7 @@ install:
 	pip install --upgrade -e .[develop]
 
 test:
-	tox
+	python -m pytest -sv
 
 clean:
 	find . -type f -name "*.py[co]" -delete
