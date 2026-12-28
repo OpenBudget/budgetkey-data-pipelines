@@ -1,3 +1,5 @@
+import os
+
 import dataflows as DF
 import pytest
 from sqlalchemy import create_engine, inspect, text
@@ -47,3 +49,15 @@ def test_update_mode_writes_in_place(engine):
     write(engine, 8, mode='update')
     assert count(engine) == 8
     assert 't__new' not in inspect(engine).get_table_names()
+
+
+@pytest.mark.skipif('TEST_POSTGRES' not in os.environ, reason='Needs an empty Postgres DB, in TEST_POSTGRES')
+def test_index_names_that_are_taken_by_a_backup():
+    engine = create_engine(os.environ['TEST_POSTGRES'])
+    write(engine, 10)
+    with engine.begin() as c:
+        c.execute(text('ALTER TABLE t RENAME TO t_backup'))         # keeps the index t_pkey
+    for n in (3, 4, 5):
+        write(engine, n)
+        assert count(engine) == n
+    assert set(inspect(engine).get_table_names()) == {'t_backup', 't'}

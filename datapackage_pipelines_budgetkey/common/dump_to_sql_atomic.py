@@ -49,7 +49,18 @@ def swap(conn, staging, table):
         indexes = conn.execute(text("SELECT indexname FROM pg_indexes WHERE tablename = :t"), {'t': table})
         for (index,) in list(indexes):
             if staging in index:
-                conn.execute(text('ALTER INDEX "%s" RENAME TO "%s"' % (index, index.replace(staging, table))))
+                name = free_name(conn, index.replace(staging, table))
+                conn.execute(text('ALTER INDEX "%s" RENAME TO "%s"' % (index, name)))
+
+
+def free_name(conn, name):
+    """The name, with a number if it's taken: a table that was renamed (a backup) keeps the names of its indexes."""
+    exists = text('SELECT 1 FROM pg_class WHERE relname = :name')
+    candidate, i = name, 0
+    while conn.execute(exists, {'name': candidate}).first():
+        i += 1
+        candidate = '%s_%d' % (name, i)
+    return candidate
 
 
 def dump_to_sql_atomic(tables, engine='env://DATAFLOWS_DB_ENGINE', **options):
