@@ -25,6 +25,7 @@ from decimal import Decimal
 import requests
 
 from datapackage_pipelines_budgetkey.common.object_storage import object_storage
+from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_reviews import file_hash
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_workbook import is_workbook, read_report
 
 ARCHIVE = 'spending-reports/files/'
@@ -138,9 +139,10 @@ def urls_without_rows(urls):
 
 
 def read_archived_rows(types):
-    """Yields (name, rows) for each of the reports that we only have the rows of"""
+    """Yields (name, hash of the file, rows) for each of the reports that we only have the rows of"""
     for name in sorted(object_storage.list(ROWS)):
-        yield name, list(from_csv(object_storage.read(name), types))
+        content = object_storage.read(name)
+        yield name, file_hash(content), list(from_csv(content, types))
 
 
 def replace(url, content):

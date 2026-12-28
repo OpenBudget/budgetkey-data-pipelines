@@ -43,8 +43,8 @@ quarterly-contract-spending-reports:
       parameters:
         name: quarterly-contract-spending-reports
         title: Quarterly Contract Spending Reports
-        # Bump when report_columns.py, report_workbook.py or report_archive.py change
-        revision: '2026-12-27'
+        # Bump when report_columns.py, report_workbook.py, report_archive.py or report_reviews.csv change
+        revision: '2026-12-28'
     - flow: load_reports
       parameters:
         reports: /var/datapackages/procurement/spending/quarterly-contract-spending-report-uris/datapackage.json
@@ -78,6 +78,35 @@ quarterly-contract-spending-reports-check:
     - run: dump.to_path
       parameters:
         out-path: /var/datapackages/procurement/spending/quarterly-contract-spending-reports-check
+
+
+quarterly-contract-spending-reports-quality:
+  title: בדיקות איכות לדוחות התקשרויות רבעוניים
+  description: >
+    רשימת הדוחות שנכשלו בבדיקות האיכות (report_quality.py), ומה מהם עוד לא נבדק ידנית.
+    ממצאי הבדיקות הידניות נשמרים ב-report_reviews.csv. אף צינור לא תלוי ברשימה הזו.
+  dependencies:
+    - pipeline: ./procurement/spending/quarterly-contract-spending-reports
+  pipeline:
+    - run: add_metadata
+      parameters:
+        name: quarterly-contract-spending-reports-quality
+        title: Contract reports that failed the quality tests
+        # Bump when report_reviews.csv changes
+        revision: '2026-12-28'
+    - flow: report_quality
+      parameters:
+        reports: /var/datapackages/procurement/spending/quarterly-contract-spending-reports/datapackage.json
+        status-resource: report-loading-results
+        table: quarterly_contract_spending_reports
+    - run: dump.to_path
+      parameters:
+        out-path: /var/datapackages/procurement/spending/quarterly-contract-spending-reports-quality
+    - run: dump.to_sql
+      parameters:
+        tables:
+          quarterly_contract_spending_reports_quality:
+            resource-name: reports-quality
 
 
 quarterly-contract-spending-reports-data:

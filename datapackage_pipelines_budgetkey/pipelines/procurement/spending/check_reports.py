@@ -12,7 +12,8 @@ import dataflows as DF
 def find_bad_reports(reports, days, today=None):
     """Returns (recent reports, the bad ones among them)"""
     since = (today or datetime.date.today()) - datetime.timedelta(days=days)
-    recent = [report for report in reports if report['report-date'] and report['report-date'] >= since]
+    recent = [report for report in reports
+              if report['report-date'] and report['report-date'] >= since and not report['left-out']]
     return recent, [report for report in recent if not report['report-executed-rows']]
 
 
