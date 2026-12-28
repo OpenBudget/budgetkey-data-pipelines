@@ -19,11 +19,13 @@ from sqlalchemy import create_engine, text
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_reviews import (
     CORRECT, read_reviews)
 
-# Measures all the reports together (about 2 minutes). `history` has the amounts that each order had in the previous
-# period in which it was reported. An annual report comes after the fourth quarter, as period 5.
+# Measures all the reports together (about 3 minutes). `history` has the amounts that each order had in the previous
+# period in which it was reported. An annual report comes after the fourth quarter, as period 5. `usual` has the date and
+# the supplier of each order in most of the reports: these never change.
 MEASURES = '''
     with orders as (
         select "report-url" as url, order_id, budget_code, executed, volume, currency, supplier_name, order_date,
+               ltrim(supplier_code, '0') as supplier,
                coalesce("report-year"::int, 0) * 10 + coalesce("report-period"::int, 5) as period
         from {table}
     ), known as (
@@ -33,6 +35,10 @@ MEASURES = '''
         select order_id, budget_code, period, lag(executed) over previous as executed,
                lag(volume) over previous as volume
         from known window previous as (partition by order_id, budget_code order by period)
+    ), usual as (
+        select order_id, budget_code, mode() within group (order by order_date) as order_date,
+               mode() within group (order by supplier) as supplier
+        from orders group by 1, 2 having count(distinct url) > 2
     )
     select url,
         count(*) as orders,
@@ -42,8 +48,8 @@ MEASURES = '''
         count(*) filter (where currency = 'ILS' and orders.executed > orders.volume * 1.05 + 10) as overpaid,
         count(*) filter (where orders.volume = 0) as without_volume,
         count(*) filter (where supplier_name is null) as without_supplier,
-        count(*) filter (where order_date is null) as without_date,
-        percentile_disc(0.99) within group (order by order_date) as newest_order,
+        count(*) filter (where orders.order_date is null) as without_date,
+        percentile_disc(0.99) within group (order by orders.order_date) as newest_order,
         sum(hashtext(concat_ws('|', order_id, budget_code, orders.executed, orders.volume))::bigint)::text as content,
         count(*) filter (where history.executed > 1) as known_paid,
         count(*) filter (where history.executed > 1 and coalesce(orders.executed, 0) = 0) as paid_lost,
@@ -51,8 +57,13 @@ MEASURES = '''
                          and coalesce(orders.executed, 0) < history.executed * 0.99) as paid_less,
         count(*) filter (where history.volume > 0) as known_volume,
         count(*) filter (where history.volume > 0
-                         and abs(orders.volume - history.volume) > history.volume * 0.1 + 1) as volume_changed
-    from orders join history using (order_id, budget_code, period)
+                         and abs(orders.volume - history.volume) > history.volume * 0.1 + 1) as volume_changed,
+        count(*) filter (where not currency ~ '^[^0-9.]{{1,5}}$' or supplier_name ~ '^[0-9.,-]+$') as odd_values,
+        count(*) filter (where orders.order_date is not null and usual.order_date is not null) as known_date,
+        count(*) filter (where orders.order_date <> usual.order_date) as other_date,
+        count(*) filter (where orders.supplier is not null and usual.supplier is not null) as known_supplier,
+        count(*) filter (where orders.supplier <> usual.supplier) as other_supplier
+    from orders join history using (order_id, budget_code, period) left join usual using (order_id, budget_code)
     group by url
 '''
 
@@ -111,6 +122,12 @@ def find_failures(status, measures, other_periods=()):
                'of the orders that were paid before have a smaller paid amount', MIN_KNOWN_ORDERS)
     share_test('ordered-changed', 'volume_changed', 'known_volume', 0.6,
                'of the known orders have another value', MIN_KNOWN_ORDERS)
+    share_test('shifted-columns', 'odd_values', 'orders', 0.1,
+               'of the orders have a number as their currency or supplier')
+    share_test('other-dates', 'other_date', 'known_date', 0.2,
+               'of the known orders have another date in most reports', MIN_KNOWN_ORDERS)
+    share_test('other-suppliers', 'other_supplier', 'known_supplier', 0.2,
+               'of the known orders have another supplier in most reports', MIN_KNOWN_ORDERS)
 
     if not status['report-year']:
         failures['no-period'] = status['report-title']

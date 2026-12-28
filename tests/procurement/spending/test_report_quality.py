@@ -7,7 +7,8 @@ from datapackage_pipelines_budgetkey.pipelines.procurement.spending import repor
 
 GOOD = dict(orders=100, with_executed=100, paid=70, ils=100, overpaid=2, without_volume=0, without_supplier=0,
             without_date=0, newest_order=datetime.date(2025, 3, 30), content='1', known_paid=50, paid_lost=1,
-            paid_less=5, known_volume=80, volume_changed=5)
+            paid_less=5, known_volume=80, volume_changed=5, odd_values=0, known_date=80, other_date=1,
+            known_supplier=80, other_supplier=1)
 
 
 def status(**values):
@@ -36,6 +37,9 @@ def test_good_report():
     (dict(paid_lost=40), 'paid-lost'),
     (dict(paid_less=45), 'paid-less'),
     (dict(volume_changed=70), 'ordered-changed'),
+    (dict(odd_values=90), 'shifted-columns'),
+    (dict(other_date=40), 'other-dates'),
+    (dict(other_supplier=40), 'other-suppliers'),
     (dict(newest_order=datetime.date(2025, 6, 28)), 'orders-after-period'),
     (dict(newest_order=datetime.date(2024, 3, 28)), 'old-orders'),
 ])

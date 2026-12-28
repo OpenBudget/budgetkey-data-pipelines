@@ -53,13 +53,14 @@ Tell the user what you found, in groups, and mention whatever changes amounts th
 | `nothing-paid`, `paid-lost`, `paid-less` | No paid amounts in the file; a new header that we don't know; a faulty copy | Look for amounts in the file. Is there another file for the same quarter? |
 | `overpaid` | The value is without VAT and the paid amount is with it; the amounts were mixed up | A ratio of about 1.18 in all of them is VAT |
 | `no-volume`, `no-suppliers`, `no-dates` | Rows that we only have from the DB, and were loaded wrong at the time | Is there a file of the same quarter, at another URL? |
-| `ordered-changed` | **The amounts are next to the wrong orders**: somebody sorted some of the columns | `compare` the value and supplier of the biggest orders |
+| `shifted-columns` | **A column was deleted or added and its header wasn't**, so all the next ones are under the wrong headers | `show`: from which column do the values stop fitting? |
+| `ordered-changed`, `other-suppliers`, `other-dates` | **Some of the columns were sorted without the others**. Dates only: two days off, the day and the month switched, or the date of a later change. Or the previous report is the wrong one | `compare` with several reports, not only with the previous one |
 | `same-as-another-period` | The office uploaded the same file twice | The newest order tells which quarter it is |
 | `orders-after-period`, `old-orders`, `no-period` | A wrong quarter in the title; the file of another quarter; a report that was made late | Which quarter is missing for this office? |
 
 ## Correcting a file
 
-Only the header row is ever changed, and never the data. `correct` makes a copy with the new headers, and shows them
+Usually only the header row is changed, and not the data. `correct` makes a copy with the new headers, and shows them
 next to the first order:
 
 ```bash
@@ -76,6 +77,17 @@ $R correct <url> fixed.xlsx --source downloaded.xls           # a file that isn'
 - Check it against the reports before and after: the same orders should have the same suppliers and dates, all of them.
 - Don't save a file with Excel or openpyxl over the original. `correct` copies the values, because the results of
   formulas are lost otherwise, and budget codes are often formulas.
+
+**Columns that were sorted separately** can be put back together when both parts are complete. Social Equality's report
+of Q3 2022 had the budget codes and order numbers in one order, and the rest in another. Each order's right part was
+found by its supplier, date and purpose in the reports around it. Take the values only from the report itself, leave out
+whatever has more than one match, and check that the paid amounts are between those of the previous and next reports.
+A single column that was sorted alone, like the dates of the Civil Service Commission in Q1 2017, can be taken from the
+other reports, or left empty.
+
+**A report without a file** (its `report-file` is in `spending-reports/rows/`) has only what we once loaded, sometimes
+with old errors of ours. Correct the rows of the CSV, keep the original in `spending-reports/originals/`, and write the
+new one instead of it.
 
 After the user approves, with the credentials of the bucket (see `object_storage.py`):
 
@@ -97,7 +109,7 @@ $R mark <url> <verdict> "<reason>" [--period 2023/2]
 - `not-contracts`: another kind of report, like payments to lawyers by the legal aid, or orders of the Government
   Advertising Agency from the media.
 - `bad-copy`: another report has all of its orders, with details that are at least as good. Check it before marking.
-- `unusable`: it can't be corrected. If only the budget codes are missing, write "The orders have no budget code", so
+- `unusable`: it can't be corrected. Try first: a report that looks hopeless may only have a shifted column. If only the budget codes are missing, write "The orders have no budget code", so
   that these can be found if we ever load such orders.
 
 A review belongs to the content of the file. It's void when the office, or we, replace the file.

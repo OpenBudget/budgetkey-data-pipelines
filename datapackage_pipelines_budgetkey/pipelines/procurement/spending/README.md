@@ -50,7 +50,8 @@ original is kept, and a file that can't be loaded is refused:
 ## Which reports are wrong
 
 `quarterly_contract_spending_reports_quality` has the reports that failed a quality test: nothing was paid, the amounts
-are not the ones of the previous report, the same file for two quarters, and so on. `needs-review` has the tests that
+are not the ones of the previous report, the dates or the suppliers are not the ones that most reports have for the same
+orders, the same file for two quarters, and so on. `needs-review` has the tests that
 nobody has checked yet:
 
 ```sql
