@@ -148,7 +148,7 @@ latest-contract-spending:
         title: התקשרויות רכש ממשלתיות
         description: >
           אנו סוכמים מידע מתוך הדוחות הרבעוניים לתוך טבלה המכילה את המידע העדכני ביותר.
-        revision: '2026-12-27'
+        revision: '2026-12-28'
     - run: add_sql_resource
       parameters:
         datapackage: /var/datapackages/procurement/tenders/processed/datapackage.json
@@ -237,7 +237,7 @@ latest-contract-spending:
             aggregate: array
           publisher_key:
             aggregate: last
-    - run: fill_missing_amounts
+    - run: accumulate_payments
       parameters:
         resource: quarterly-contract-spending-reports
     - run: join_tenders_and_contracts

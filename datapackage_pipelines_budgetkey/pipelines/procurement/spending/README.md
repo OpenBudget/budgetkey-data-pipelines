@@ -70,6 +70,15 @@ how to correct it, and has a tool for it.
   have the amount paid during the period: never map it to `executed`.
 - `executed` is empty when a report doesn't say how much was paid. It's not zero. In `contract_spending` the last
   known amount is used, or zero when there's none.
+- The amounts in a report cover only the lines of the order that are still open. Lines that were paid in full are
+  closed, usually at the end of the year, and their value and payments are gone from the next reports. In
+  `contract_spending` they are kept: `accumulate_payments.py` adds the amounts that disappeared to the ones that came
+  later, in `executed`, in `volume` and in `payments`. The amounts of `quarterly_contract_spending_reports` are the
+  ones that the office reported.
+- When the paid amount falls and the value doesn't change, it's taken as a correction. So is an amount that jumps in
+  one report and returns to what it was in the next.
+- Hospitals have their own accounting system. Their reports have only orders of the last quarter or two, so what was
+  paid for an order later is not published.
 - A sheet that repeats an order has parts of it, and they add up. A file with several sheets usually has one for each
   quarter, so they don't add up and the largest amount is used.
 - Orders without a budget code are dropped, and counted. These are mostly from a few hospitals.
