@@ -1,7 +1,7 @@
 from datapackage_pipelines_budgetkey.pipelines.procurement.tenders.check_existing import CheckExistingProcessor
 from datapackage_pipelines_budgetkey.pipelines.procurement.tenders.add_publisher_urls_resource import \
     PUBLISHER_URLS_TABLE_SCHEMA
-from ...common import listify_resources, unlistify_resources
+from ...helpers import listify_resources, unlistify_resources
 
 
 class MockCheckExistingProcessor(CheckExistingProcessor):

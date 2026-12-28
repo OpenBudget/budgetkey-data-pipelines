@@ -47,6 +47,6 @@ setup(
                                        # requires >=0.9.6 - pin so the next major can't arrive
                                        # unannounced with the base image
 		     ],
-    extras_require={'develop': ["tox", "datapackage-pipelines"]},
+    extras_require={'develop': ["pytest", "mock", "datapackage-pipelines"]},
     entry_points={'console_scripts': ['budgetkey-dpp = datapackage_pipelines_budgetkey.cli:main']}
 )
