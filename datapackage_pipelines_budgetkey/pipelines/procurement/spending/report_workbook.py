@@ -29,6 +29,7 @@ EXCEL_EPOCH = datetime.date(1899, 12, 30)
 
 TOTAL_ROW = re.compile('סה"כ|סך הכל')
 SENSITIVE_ROW = 'הזמנת רכש רגישה'
+YES = ('כן', 'Y')
 
 DIGITS = re.compile('[0-9]+')
 COMPANY_NUMBER = re.compile('5[0-9]{8}')
@@ -150,7 +151,7 @@ def clean_row(values, url, row_number):
         elif field == 'order_id':
             row[field] = order_id(value, url, row_number)
         elif field == 'sensitive_order':
-            row[field] = text(value) in ('כן', 'Y')
+            row[field] = text(value) in YES
         elif field == 'currency':
             row[field] = (text(value) or 'ILS').upper()
         else:
@@ -231,7 +232,9 @@ def read_report(content, url):
             try:
                 row = clean_row(values, url, sheet_index * 1000000 + row_number)
             except BadValue as e:
-                dropped[str(e)] += 1
+                # The details of a sensitive order are often removed, and its number or budget code with them
+                sensitive = str(e).startswith('no ') and text(values.get('sensitive_order')) in YES
+                dropped['sensitive order' if sensitive else str(e)] += 1
                 continue
             key = row['order_id'], row['budget_code']
             if key in sheet_orders:

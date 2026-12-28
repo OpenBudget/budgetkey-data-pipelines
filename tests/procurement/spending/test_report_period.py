@@ -22,6 +22,7 @@ from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_perio
     ('דוחות התקשרויות שנת 2024 - הרשות להתחדשות עירונית', 'urban_renewal_3_2024.xlsx', (2024, 3)),
     ('דוח התקשרויות רבעונים 3-4 שנת 2025 - מרכז רפואי דורות', 'dorot_3-4_2025.XLSX', (2025, 4)),
     ('דוח התקשרויות רבעון 1-3 שנת 2025 - המרכז הירושלמי', 'jer_1-3_2025.XLSX', (2025, 3)),
+    ('דוח התקשרויות רבעון 1+2 2023 - משרד ירושלים ומסורת ישראל', 'jerusalem_200.xlsx', (2023, 2)),
     ('דוחות התקשרויות לרבעון: 2,3,4 בשנת 2021 -משרד ראש הממשלה', 'prime_200.xlsx', (2021, 4)),
     ('התקשרויות רבעון 3 ורבעון 4 לשנת 2023- משרד החינוך', 'education.xlsx', (2023, 4)),
     # Several years
@@ -33,6 +34,8 @@ from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_perio
     ('התקשרויות רבעון 2 לשנת 2019- משרד החקלאות', 'דוח התקשרויות רבעון 2 לשנת 2020.xlsx', (2020, 2)),
     # "Book1_22" isn't a period
     ('דוח התקשרויות רבעון 4 2019- משרד הכלכלה והתעשייה', 'חוברת1_22.xlsx', (2019, 4)),
+    # The date in the name of the file is when it was made
+    ('התקשרויות רבעון 4 2020- משרד התיירות', 'דוח חופש המידע רבעון 4 להפצה 7.2.2021 .XLSX', (2020, 4)),
     ('ייעוץ וחקיקה', 'yearly-recycling-center (1).xlsx', (None, None)),
 ])
 def test_report_period(title, filename, expected):

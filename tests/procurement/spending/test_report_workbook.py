@@ -122,9 +122,11 @@ def test_unusable_rows_are_counted():
         dict(OLD, **{'הזמנת רכש': 2, 'תקנה תקציבית': 123}),
         dict(OLD, **{'הזמנת רכש': 3, 'ערך ההזמנה כולל מע"מ': 'ILS'}),
         dict(OLD, **{'הזמנת רכש': 'הזמנת רכש רגישה'}),
+        dict(OLD, **{'הזמנת רכש': 4, 'תקנה תקציבית': None, 'הזמנה רגישה': 'כן'}),
+        dict(OLD, **{'הזמנת רכש': None, 'הזמנה רגישה': 'כן'}),
     ))
     assert len(report.rows) == 1
-    assert report.dropped == {'no budget code': 1, 'budget code': 1, 'amount': 1, 'sensitive order': 1}
+    assert report.dropped == {'no budget code': 1, 'budget code': 1, 'amount': 1, 'sensitive order': 3}
 
 
 def test_all_rows_unusable():

@@ -18,8 +18,8 @@ ORDINALS = [
 ]
 
 QUARTER = r"(?:מס['.]?\s*|מספר\s*|ה-?)?([1-4])(?![0-9.])"
-ANOTHER_QUARTER = r'(?:\s*(?:-|,|/|ו-?|עד)\s*(?:רבעון\s*)?ו?-?([1-4])(?![0-9.]))?'
-# "רבעון 3", "לרבעון מס' 4", "רבעונים 2-3", "רבעון2", "רבעון: 2,3,4", "רבעון 1 ו-2"
+ANOTHER_QUARTER = r'(?:\s*(?:-|,|/|\+|ו-?|עד)\s*(?:רבעון\s*)?ו?-?([1-4])(?![0-9.]))?'
+# "רבעון 3", "לרבעון מס' 4", "רבעונים 2-3", "רבעון 1+2", "רבעון2", "רבעון: 2,3,4", "רבעון 1 ו-2"
 QUARTERS = re.compile(r'(?:רבעון|רבעונים|רבעוני)\s*:?-?\s*' + QUARTER + ANOTHER_QUARTER * 3)
 QUARTER_BEFORE = re.compile(r'(?<![0-9])([1-4])\s*רבעון')
 # "02/24", "03-20", "3_2026", "4 2021"
@@ -42,10 +42,14 @@ def clean(text):
 def find_period(text):
     """Returns (years, quarters), sorted, as far as they are written in the text"""
     text = clean(text)
-    years = set(int(year) for year in YEAR.findall(text))
     quarters = set(int(q) for match in QUARTERS.findall(text) for q in match if q)
     quarters = quarters or set(map(int, QUARTER_BEFORE.findall(text)))
     dates = [(2000 + int(year), (int(month) + 2) // 3) for month, year in DATE.findall(text)]
+    if quarters and dates and max(dates)[1] not in quarters:
+        # It's when the report was made: "רבעון 4 להפצה 7.2.2021"
+        dates = []
+        text = DATE.sub(' ', text)
+    years = set(int(year) for year in YEAR.findall(text))
     combined = [(2000 + int(year), int(quarter)) for quarter, year in QUARTER_AND_YEAR.findall(text)]
     for found in ([max(dates)] if dates else [], combined):
         if not years:

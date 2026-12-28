@@ -20,6 +20,8 @@ from datapackage_pipelines_budgetkey.pipelines.procurement.spending import repor
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_workbook import (
     AMOUNTS, DATES, ROW_FIELDS, describe, read_report)
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_period import report_period
+from datapackage_pipelines_budgetkey.pipelines.procurement.spending.report_reviews import (
+    corrected_period, file_hash, left_out, read_reviews)
 
 TYPES = dict({field: 'number' for field in AMOUNTS}, **{field: 'date' for field in DATES}, sensitive_order='boolean')
 
@@ -41,6 +43,8 @@ STATUS_SCHEMA = {
         dict(name='report-year', type='integer'),
         dict(name='report-period', type='integer'),
         dict(name='report-file', type='string', description='Our copy of the file, which is the one that is loaded'),
+        dict(name='file-hash', type='string'),
+        dict(name='left-out', type='string', description='Why it is not loaded on purpose: see report_reviews.csv'),
         dict(name='load-error', type='string', description='Why no row was loaded'),
         dict(name='report-sheets', type='integer'),
         dict(name='report-rows', type='integer', description='Orders that were loaded'),
@@ -61,12 +65,21 @@ def by_period(report):
     return (report['report-year'] or 0, report['report-period'] or 5, report['report-date'] or datetime.date.min)
 
 
-def load_report(report, status):
+def load_report(report, status, reviews):
     """Yields the rows of one report, and describes it in `status`"""
     url = report['report-url']
     status.update(report, **{'report-file': report_archive.url_in_archive(url)})
     try:
-        result = read_report(report_archive.read(url), url)
+        content = report_archive.read(url)
+        status['file-hash'] = file_hash(content)
+        status['left-out'] = left_out(reviews, url, status['file-hash'])
+        if status['left-out']:
+            return
+        period = corrected_period(reviews, url, status['file-hash'])
+        if period:
+            report = dict(report, **{'report-year': period[0], 'report-period': period[1]})
+            status.update(report)
+        result = read_report(content, url)
     except Exception as e:
         logging.exception('Failed to read %s', url)
         status['load-error'] = 'Failed to read: %r' % e
@@ -120,14 +133,20 @@ def archive_current_rows(current, readable):
         report_archive.archive_rows(url, current.rows(url), ROW_TYPES)
 
 
-def load_archived_rows(name, rows, status):
+def load_archived_rows(name, content_hash, rows, status, reviews):
     """Yields the rows of a report that we have no file of, and describes it in `status`"""
     report = {field: rows[0][field] for field in REPORT_FIELDS}
     date = report['report-date'] and datetime.date.fromisoformat(report['report-date'][:10])
-    year, period = report_period(report['report-title'] or '', report['report-url'], date)
+    year, period = corrected_period(reviews, report['report-url'], content_hash) or report_period(
+        report['report-title'] or '', report['report-url'], date)
     status.update(report, **{
-        'report-date': date, 'report-year': year, 'report-period': period, 'report-file': name, 'report-rows': len(rows),
-        'report-executed-rows': sum(1 for row in rows if row['executed']),
+        'report-date': date, 'report-year': year, 'report-period': period, 'report-file': name,
+        'file-hash': content_hash, 'left-out': left_out(reviews, report['report-url'], content_hash),
+    })
+    if status['left-out']:
+        return
+    status.update({
+        'report-rows': len(rows), 'report-executed-rows': sum(1 for row in rows if row['executed']),
     })
     for row in rows:
         row.update({'report-year': year and str(year), 'report-period': period and str(period)})
@@ -136,6 +155,7 @@ def load_archived_rows(name, rows, status):
 
 def load_reports(resource, status_resource, current):
     statuses = []
+    reviews = read_reviews()
 
     def new_status():
         statuses.append(dict.fromkeys(field['name'] for field in STATUS_SCHEMA['fields']))
@@ -148,24 +168,28 @@ def load_reports(resource, status_resource, current):
         count = 0
         archive_current_rows(current, readable)
         only_rows = set()
-        for name, archived in report_archive.read_archived_rows(ROW_TYPES):
+        for name, content_hash, archived in report_archive.read_archived_rows(ROW_TYPES):
             if archived[0]['report-url'] in readable:
                 continue                                        # We have the file by now
             only_rows.add(archived[0]['report-url'])
-            for row in load_archived_rows(name, archived, new_status()):
+            for row in load_archived_rows(name, content_hash, archived, new_status(), reviews):
                 count += 1
                 yield row
         for report in reports:
             if report['report-url'] in only_rows:
                 continue
             if report['report-url'] in errors:
-                new_status().update(report, **{'load-error': errors[report['report-url']]})
+                new_status().update(report, **{
+                    'load-error': errors[report['report-url']],
+                    'left-out': left_out(reviews, report['report-url'], None),
+                })
                 continue
-            for row in load_report(report, new_status()):
+            for row in load_report(report, new_status(), reviews):
                 count += 1
                 yield row
         logging.info('Loaded %d rows. Reports: %r', count, collections.Counter(
-            'failed' if status['load-error'] else 'loaded' for status in statuses))
+            'left out' if status['left-out'] else 'failed' if status['load-error'] else 'loaded'
+            for status in statuses))
         assert count >= current.count() * MIN_SIZE, 'Only %d rows were loaded, instead of %d' % (count, current.count())
 
     def load(package: DF.PackageWrapper):

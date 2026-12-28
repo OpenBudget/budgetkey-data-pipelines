@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, text
 from datapackage_pipelines_budgetkey.common.object_storage import ObjectStorage
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending import load_reports as L
 from datapackage_pipelines_budgetkey.pipelines.procurement.spending import report_archive as A
+from datapackage_pipelines_budgetkey.pipelines.procurement.spending import report_reviews as V
 
 from .test_report_workbook import NEW, OLD, sheet, workbook
 
@@ -152,3 +153,28 @@ def test_file_names_are_unique_and_clean():
     assert len(set(names)) == 3
     assert names[0].startswith('justice/הסנגוריה_-_תשלום-') and names[0].endswith('.xlsx')
     assert names[2].startswith('foi.gov.il/2015_0-')
+
+
+def test_left_out_reports_are_not_loaded(env, monkeypatch):
+    reviews = {(FIRST, V.file_hash(env.site[FIRST])): V.Review('not-contracts', set(), 'דוח אחר', None),
+               (GONE, ''): V.Review('unusable', set(), 'אין קובץ', None)}
+    monkeypatch.setattr(L, 'read_reviews', lambda: reviews)
+    reports = [listed(FIRST), listed(SECOND, period=2), listed(GONE)]
+    env.run(reports)
+    assert {url for url, _ in env.orders()} == {SECOND}
+    assert dict(env.query('select "report-url", "left-out" from status')) == {
+        FIRST: 'not-contracts: דוח אחר', SECOND: None, GONE: 'unusable: אין קובץ'}
+
+    # The review is void when the file is replaced
+    env.storage.write(A.ARCHIVE + A.file_name(FIRST), data=workbook(sheet(OLD), sheet(OLD)))
+    env.run(reports)
+    assert {url for url, _ in env.orders()} == {FIRST, SECOND}
+
+
+def test_a_review_corrects_the_period(env, monkeypatch):
+    reviews = {(FIRST, V.file_hash(env.site[FIRST])): V.Review('correct', set(), 'טעות בכותרת', (2023, 4))}
+    monkeypatch.setattr(L, 'read_reviews', lambda: reviews)
+    env.run([listed(FIRST)])
+    for table in ('reports', 'status'):
+        assert {tuple(map(int, row)) for row in env.query(
+            'select "report-year", "report-period" from %s' % table)} == {(2023, 4)}
