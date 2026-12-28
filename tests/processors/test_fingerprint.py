@@ -47,7 +47,14 @@ def test_city_council():
 
 def test_all_numbers():
     assert calc_fingerprint("334343") == "334343"
+    assert calc_fingerprint('1717 בע"מ') == "1717"
+    assert calc_fingerprint("קבוצת 50/19") == "19 50"
 
+
+def test_numbers_are_added_to_the_name():
+    assert calc_fingerprint("מפעלי 2000") == calc_fingerprint("2000 מפעלי")
+    assert calc_fingerprint("מפעלי 2000") != calc_fingerprint("מפעלי 3000")
+    assert calc_fingerprint("abc 123") == "123 abc"
 
 
 def test_special_cases():
