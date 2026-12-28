@@ -56,8 +56,8 @@ kept, and a file that can't be loaded is refused:
   `contract_spending` they are kept: `accumulate_payments.py` adds the amounts that disappeared to the ones that came
   later, in `executed`, in `volume` and in `payments`. The amounts of `quarterly_contract_spending_reports` are the
   ones that the office reported.
-- When the paid amount falls and the value doesn't change, it's taken as a correction. So is an amount that jumps in one report and
-  returns to what it was in the next.
+- When the paid amount falls and the value doesn't change, it's taken as a correction. So is an amount that jumps in
+  one report and returns to what it was in the next.
 - Hospitals have their own accounting system. Their reports have only orders of the last quarter or two, so what was
   paid for an order later is not published.
 - A sheet that repeats an order has parts of it, and they add up. A file with several sheets usually has one for each
