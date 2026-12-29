@@ -118,3 +118,20 @@ def test_company_number_is_used_whatever_the_name_is(link):
     # Twice, since the second time comes from the cache
     assert link(('.', '1'), ('.', '1')) == ['1', '1']
     assert link(('מ. א. ר. בע"מ', '6'), ('מ. א. ר. בע"מ', '6')) == ['6', '6']
+
+
+def test_company_number_is_used_when_the_name_is_of_another_entity(link):
+    # The second row's number comes from the cache
+    assert link(('טל', '8'), ('טל', '8')) == ['8', '8']
+
+
+def test_name_is_used_when_the_number_is_unknown(link):
+    assert link(('טל', '999'), ('טל', '999'), ('טל', None)) == ['7', '7', '7']
+
+
+def test_unique_fingerprints_keep_all_the_entities():
+    # The two funds differ only after the 30 characters that a fingerprint has
+    names = ['קרן מחקרים רפואיים, פיתוח תשתית - הלל יפה', 'קרן מחקרים רפואיים, פיתוח תשתית - בני ציון', 'טל בעמ']
+    rows = list(fingerprint([dict(name=name) for name in names], 'name', 'fingerprint', None, True))
+    assert [row['name'] for row in rows] == names
+    assert [row['fingerprint'] for row in rows] == [calc_fingerprint(names[0]), None, 'טל']

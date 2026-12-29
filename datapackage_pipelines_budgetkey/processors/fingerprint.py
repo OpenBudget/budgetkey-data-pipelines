@@ -155,18 +155,20 @@ def fingerprint(rows, src_field, tgt_field, src_id_field, unique_fingerprints):
         name = row[src_field]
         if tgt_field:
             tgt = calc_fingerprint(name)
-            if not unique_fingerprints or tgt not in used:
-                row[tgt_field] = tgt
-                yield row
-                if unique_fingerprints:
+            if unique_fingerprints:
+                if tgt in used:
+                    # Still in the table, so it can be found by its id
+                    tgt = None
+                else:
                     used.add(tgt)
+            row[tgt_field] = tgt
+            yield row
         else:
             if conn is None:
                 engine = create_engine(os.environ['DPP_DB_ENGINE'])
                 conn = engine.connect()
             query = "select id, name, kind from entity_fingerprints where {}='{}' limit 1"
             res = None
-            results = []
             if src_id_field:
                 id = row[src_id_field]
                 if id:
@@ -178,7 +180,7 @@ def fingerprint(rows, src_field, tgt_field, src_id_field, unique_fingerprints):
                         if len(results) > 0:
                             res = tuple(results[0])
                             ids[id] = res
-            if len(results) == 0:
+            if res is None:
                 fp = calc_fingerprint(row[src_field])
                 if fp in fps:
                     res = fps[fp]
