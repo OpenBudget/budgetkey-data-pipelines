@@ -29,6 +29,7 @@ def test_cooperatives():
                            'id': '570066829',
                            'inspector': 'טל מור',
                            'legal_status': 'פעילה - מאושרת',
+                           'mailing_address': None,
                            'municipality_id': 8000,
                            'name': 'ליובאוויטש אגודה שיתופית בע"מ',
                            'phone': None,
