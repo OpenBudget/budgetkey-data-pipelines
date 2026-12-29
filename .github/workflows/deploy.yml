@@ -7,7 +7,13 @@ on:
   push:
     branches: [ master ]
   workflow_dispatch:
-  
+
+# One at a time: the last build to finish is the one that's deployed, so it has to be the newest.
+# While a build runs only the newest of the others waits, and the rest are cancelled.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 jobs:
   build:
 
