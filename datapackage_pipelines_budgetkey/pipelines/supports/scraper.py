@@ -1,4 +1,5 @@
 import dataflows as DF
+import csv
 import time
 import logging
 import os
@@ -39,11 +40,11 @@ def get_chart(driver):
     return chart
 
 
-def switch_to_results_page(driver: Chrome):
-    results_wh = set(driver.window_handles)
-    results_wh.remove(driver.current_window_handle)
-    results_wh = results_wh.pop()
-    driver.switch_to.window(results_wh)
+def switch_to_results_page(driver: Chrome, previous_windows):
+    # Windows of previous years stay open, so look for the one that was just opened
+    results_wh = set(driver.window_handles) - set(previous_windows)
+    assert len(results_wh) == 1, 'Expected one new results window, got %d' % len(results_wh)
+    driver.switch_to.window(results_wh.pop())
     WebDriverWait(driver, 60).until(
         EC.presence_of_element_located((By.ID, "ivuFrm_page0ivu0"))
     )
@@ -61,6 +62,20 @@ def switch_to_results_page(driver: Chrome):
     )
     while waitDlg.value_of_css_property('display') != 'none':
         time.sleep(1)
+
+
+def check_alert(driver):
+    # The report shows its errors in this dialog. Don't just close it: the export
+    # button works after that, but the exported file has only a header.
+    for alert in driver.find_elements_by_id('alertDlg'):
+        assert not alert.is_displayed(), 'The report shows an alert: %r' % alert.text
+
+
+def check_results(filename, year):
+    with open(filename, encoding='utf-8-sig') as f:
+        first = next(csv.DictReader(f), None)
+    assert first is not None, 'No rows in the results for %d' % year
+    assert first.get('שנת בקשה') == str(year), 'Unexpected results for %d: %r' % (year, first)
 
 
 def click_on_export(driver):
@@ -101,9 +116,11 @@ def click_on_export(driver):
 
 
 def get_results_for_column(driver, column):
+    previous_windows = driver.window_handles
     column.click()
     time.sleep(60)
-    switch_to_results_page(driver)
+    switch_to_results_page(driver, previous_windows)
+    check_alert(driver)
     click_on_export(driver)
     time.sleep(10)
     # driver.close()
@@ -169,7 +186,11 @@ def scraper(gcd, selected_year):
         logging.info('Completed %r, %r', year, gcd.list_downloads())
         break
     time.sleep(20)
-    return gcd.download('https://next.obudget.org/datapackages/', outfile=gcd.list_downloads()[0])
+    downloads = [f for f in gcd.list_downloads() if f]
+    assert downloads, 'No file was exported for %d' % selected_year
+    filename = gcd.download('https://next.obudget.org/datapackages/', outfile=downloads[0])
+    check_results(filename, selected_year)
+    return filename
 
 
 def flow(parameters, *_):
