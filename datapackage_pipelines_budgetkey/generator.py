@@ -118,7 +118,7 @@ class Generator(GeneratorBase):
                 revision = parameters.get('revision', 0) + bumper
 
                 # Not in the sitemaps: types without item pages of their own
-                if doc_type not in ('people', 'activities', 'units', 'calls_for_bids', 'reports'):
+                if doc_type not in ('activities', 'units', 'calls_for_bids', 'reports'):
                     all_pipelines.append(pipeline_id)
                     sitemap_params.append({
                         'kind': doc_type,
