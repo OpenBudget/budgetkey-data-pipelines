@@ -239,10 +239,14 @@ def rows_of(folder, resource, ignore, digits):
                 v = row[k]
                 if k in ignore:
                     del row[k]
-                elif v and k in numbers:
-                    row[k] = '%.*f' % (digits, float(v))
-                elif v and k in structured:
-                    row[k] = json.dumps(json.loads(v), sort_keys=True, ensure_ascii=False)
+                elif v:
+                    try:
+                        if k in numbers:
+                            row[k] = '%.*f' % (digits, float(v))
+                        elif k in structured:
+                            row[k] = json.dumps(json.loads(v), sort_keys=True, ensure_ascii=False)
+                    except ValueError:    # Not a valid value: compare it as it is
+                        pass
             yield tuple(sorted(row.items()))
 
 
