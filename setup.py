@@ -31,7 +31,6 @@ setup(
                       'textract==1.5.0',  # later versions of textract introduce unnecessary dependency on swig
                                           # see this issue - https://github.com/deanmalmgren/textract/issues/159
 #                      'urllib3==1.21.1',
-                      'geocoder',
                       'boto3',
                       'paramiko',
                       'dataflows>=0.5.12',
