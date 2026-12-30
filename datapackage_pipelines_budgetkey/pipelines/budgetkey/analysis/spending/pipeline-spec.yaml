@@ -161,7 +161,7 @@ publisher_entity_analysis:
     - run: dump.to_path
       parameters:
         out-path: /var/datapackages/budgetkey/analysis/spending/publisher_entity_analysis
-    - run: dump.to_sql
+    - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           publisher_entity_analysis:
