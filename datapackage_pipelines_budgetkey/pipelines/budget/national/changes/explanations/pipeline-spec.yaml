@@ -66,11 +66,13 @@ all:
           name: explanation-2025
           path: data/explanation-2025.csv
         url: https://budgetkey-files.ams3.cdn.digitaloceanspaces.com/yearly-budgets/BudgetChanges_past_approv_explain_2025.zip
+    # The current year, and the years since 2026 that gov.il doesn't have any more (see past_years.py).
+    # There's no need to add steps for them.
     - run: explanation_fetcher
       parameters:
         resource:
-          name: explanation-2026
-          path: data/explanation-2026.csv
+          name: explanation-current
+          path: data/explanation-current.csv
         file_key: approv_explain
     - run: explanation_fetcher
       parameters:
