@@ -133,6 +133,16 @@ def calc_fingerprint(name):
         
     return tgt
 
+
+def can_match_by_name(fp):
+    """
+    Whether a fingerprint says enough about the name to look up an entity by it.
+    calc_fingerprint removes English words and company suffixes, so all that's left of names like
+    "JOHN WILEY & SONS INC" or "PIX4D SA" is "&" or "4", which many unrelated names share.
+    """
+    return sum(c.isalnum() for c in fp) >= 2
+
+
 ids = {}
 fps = {}
 
@@ -172,7 +182,7 @@ def fingerprint(rows, src_field, tgt_field, src_id_field, unique_fingerprints):
                 fp = calc_fingerprint(row[src_field])
                 if fp in fps:
                     res = fps[fp]
-                else:
+                elif can_match_by_name(fp):
                     results = conn.execute(text(query.format('fingerprint', fp))).fetchall()
                     if len(results) > 0:
                         res = tuple(results[0])
