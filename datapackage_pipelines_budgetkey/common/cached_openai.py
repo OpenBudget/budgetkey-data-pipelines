@@ -1,6 +1,8 @@
+import logging
 import os
 import re
 import threading
+import time
 from openai import BadRequestError, OpenAI
 
 from .ai_cache import hash_text, get_from_cache, save_to_cache
@@ -18,6 +20,8 @@ def client():
 
 
 MIN_TRUNCATED_CHARS = 500
+# Waits between attempts, in seconds, when a request is rejected as invalid for no reason of its own
+RETRY_DELAYS = (2, 10, 30, 60)
 
 
 def _too_long(error):
@@ -25,11 +29,24 @@ def _too_long(error):
     return isinstance(error, BadRequestError) and re.search(r'maximum (context|input) length', str(error)) is not None
 
 
+def _create(input):
+    """Requests embeddings. The client retries connection and server errors itself, but not a 400, and the API sometimes
+    returns one for a valid request ("something went wrong reading your request")."""
+    for delay in RETRY_DELAYS + (None,):
+        try:
+            return client().embeddings.create(model="text-embedding-3-small", input=input)
+        except BadRequestError as e:
+            if _too_long(e) or delay is None:
+                raise
+            logging.warning('Embeddings request rejected, trying again in %s seconds: %s', delay, e)
+            time.sleep(delay)
+
+
 def _embed_uncached(text):
     """Embeds text, halving it while the model rejects it as too long (8192 tokens for text-embedding-3-small)."""
     while True:
         try:
-            response = client().embeddings.create(model="text-embedding-3-small", input=text)
+            response = _create(text)
             return response.data[0].embedding
         except BadRequestError as e:
             if not _too_long(e) or len(text) < MIN_TRUNCATED_CHARS:
@@ -58,10 +75,7 @@ def embed_many(texts, batch_size=256):
     for start in range(0, len(missing), batch_size):
         batch = missing[start:start + batch_size]
         try:
-            response = client().embeddings.create(
-                model="text-embedding-3-small",
-                input=[texts[i] for i in batch]
-            )
+            response = _create([texts[i] for i in batch])
             embeddings = [item.embedding for item in response.data]
         except BadRequestError as e:
             if not _too_long(e):
