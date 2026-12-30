@@ -118,6 +118,9 @@ def calc_fingerprint(name):
                 if opt and opt.strip():
                     tgt = opt.strip()
                     break
+            if DIGITS.search(tgt):
+                # The name has only digits, and they are already in it
+                digits = []
         
         if len(tgt) < 20 and len(digits) > 0:
             tgt = tgt + ' ' + ' '.join(sorted(digits))
