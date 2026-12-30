@@ -61,12 +61,12 @@ class CooperativesScraper(object):
         for i in range(1, max_pages, results_per_page):
             url = self.BASE_URL.format(FromRowNum=i, quantity=results_per_page)
             cooperatives = self.requests_get(url)
+            if override_max_results and i > int(override_max_results):
+                break
+            yield from self.parse_cooperatives(cooperatives)
             if len(cooperatives) < results_per_page:
                 logging.info("last page: {}".format(i))
                 break
-            elif override_max_results and i > int(override_max_results):
-                break
-            yield from self.parse_cooperatives(cooperatives)
 
 
     def get_resource_descriptor(self, resource_name):

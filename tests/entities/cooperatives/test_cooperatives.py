@@ -36,3 +36,24 @@ def test_cooperatives():
                            'primary_type': 'שרותים',
                            'primary_type_id': 10,
                          }
+
+
+class PagesCooperativesScraper(CooperativesScraper):
+
+    def __init__(self, count):
+        self.count = count
+        self.requested = []
+
+    def requests_get(self, url):
+        first = int(url.split('FromRowNum=')[1].split('&')[0])
+        self.requested.append(first)
+        return [dict(Identity=str(570000000 + i)) for i in range(first, min(first + 15, self.count + 1))]
+
+
+def test_all_the_pages_are_returned():
+    # The last page is short, full or empty
+    for count, requested in ((32, [1, 16, 31]), (30, [1, 16, 31]), (3, [1]), (0, [1])):
+        scraper = PagesCooperativesScraper(count)
+        ids = [cooperative['id'] for cooperative in scraper.get_cooperatives()]
+        assert ids == [str(570000000 + i) for i in range(1, count + 1)]
+        assert scraper.requested == requested
