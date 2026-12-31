@@ -14,6 +14,7 @@ from datapackage_pipelines.wrapper import ingest, spew
 from datapackage_pipelines_budgetkey.common.google_chrome import google_chrome_driver
 from datapackage_pipelines_budgetkey.pipelines.budget.national.changes.current_year_urls \
     import get_current_year_urls
+from datapackage_pipelines_budgetkey.pipelines.budget.national.changes.past_years import FILES, with_past_years
 
 parameters, dp, res_iter = ingest()
 
@@ -30,7 +31,7 @@ class DocParser(Parser):
         return text
 
 
-def get_explanations(url):
+def download(url):
     logging.info('Connecting to %r', url)
     try:
         resp = requests.get(url, timeout=300, headers=headers)
@@ -49,7 +50,29 @@ def get_explanations(url):
         except:
             archive = gcl.download(url, use_curl=True)
         gcl.teardown()
+    return archive
 
+
+def get_explanations(url):
+    yield from get_files(url, download(url))
+
+
+def get_current_explanations(file_key):
+    url = get_current_year_urls()[file_key]
+    archive = download(url)
+    if file_key not in FILES:
+        yield from get_files(url, archive)
+        return
+    with open(archive, 'rb') as f:
+        contents = with_past_years(file_key, f.read())
+    os.unlink(archive)
+    for _, content in contents:
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.zip') as f:
+            f.write(content)
+        yield from get_files(url, f.name)
+
+
+def get_files(url, archive):
     try:
         if '.tar.gz' in url:
             t_archive = tarfile.open(name=archive, mode='r|gz')
@@ -84,6 +107,9 @@ schema = {
 resource['schema'] = schema
 dp['resources'].append(resource)
 
-url = parameters.get('url') or get_current_year_urls()[parameters['file_key']]
+if 'url' in parameters:
+    explanations = get_explanations(parameters['url'])
+else:
+    explanations = get_current_explanations(parameters['file_key'])
 
-spew(dp, itertools.chain(res_iter, [get_explanations(url)]))
+spew(dp, itertools.chain(res_iter, [explanations]))
