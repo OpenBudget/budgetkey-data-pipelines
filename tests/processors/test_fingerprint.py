@@ -1,7 +1,6 @@
 import pytest
 from sqlalchemy import create_engine, text
 
-from datapackage_pipelines_budgetkey.processors import fingerprint as fingerprint_processor
 from datapackage_pipelines_budgetkey.processors.fingerprint import calc_fingerprint, fingerprint
 
 
@@ -89,8 +88,6 @@ def link(tmp_path, monkeypatch):
             conn.execute(text("insert into entity_fingerprints values (:id, :name, 'company', :fp)"),
                          dict(id=id, name=name, fp=calc_fingerprint(name)))
     monkeypatch.setenv('DPP_DB_ENGINE', db)
-    monkeypatch.setattr(fingerprint_processor, 'ids', {})
-    monkeypatch.setattr(fingerprint_processor, 'fps', {})
 
     def func(*suppliers):
         rows = [dict(name=name, company_id=company_id) for name, company_id in suppliers]
