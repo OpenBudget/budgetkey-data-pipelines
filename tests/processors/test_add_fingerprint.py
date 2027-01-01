@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 
-from datapackage_pipelines_budgetkey.processors import fingerprint as fingerprint_processor
 from datapackage_pipelines_budgetkey.processors.fingerprint import add_fingerprint
 
 
@@ -28,8 +27,6 @@ def entities(tmp_path, monkeypatch):
         conn.execute(text("insert into entity_fingerprints values ('1', 'טל בעמ', 'company', 'טל'), "
                           "('2', 'עיריית רמת גן', 'municipality', 'גן רמת')"))
     monkeypatch.setenv('DPP_DB_ENGINE', db)
-    monkeypatch.setattr(fingerprint_processor, 'ids', {})
-    monkeypatch.setattr(fingerprint_processor, 'fps', {})
 
 
 def test_fingerprint_field():
@@ -120,3 +117,27 @@ def test_an_id_with_a_quote_in_it(entities):
     rows, _ = run([dict(name='אחר', number="2' or '1'='1"), dict(name='טל', number="2'")],
                   add_fingerprint('res_1', 'name', source_id_field='number'))
     assert [row['entity_id'] for row in rows[0]] == [None, '1']
+
+
+def test_a_name_with_a_colon(entities):
+    rows, _ = run([dict(name='עמותה :אחרת')], add_fingerprint('res_1', 'name'))
+    assert rows[0][0]['entity_id'] is None
+
+
+def test_each_run_looks_in_the_table_again(entities, tmp_path):
+    def names():
+        return [row['entity_name'] for row in run([dict(name='טל', number='2'), dict(name='טל', number=None)],
+                                                  add_fingerprint('res_1', 'name', source_id_field='number'))[0][0]]
+
+    assert names() == ['עיריית רמת גן', 'טל בעמ']
+    with create_engine('sqlite:///%s' % (tmp_path / 'entities.db')).begin() as conn:
+        conn.execute(text("update entity_fingerprints set name = 'שם חדש'"))
+    assert names() == ['שם חדש', 'שם חדש']
+
+
+def test_a_name_that_is_the_id_of_another_entity(entities, tmp_path):
+    with create_engine('sqlite:///%s' % (tmp_path / 'entities.db')).begin() as conn:
+        conn.execute(text("insert into entity_fingerprints values ('3', '22', 'company', '22'), ('22', 'אחר', 'company', 'אחר')"))
+    rows, _ = run([dict(name='טל', number='22'), dict(name='22', number=None)],
+                  add_fingerprint('res_1', 'name', source_id_field='number'))
+    assert [row['entity_id'] for row in rows[0]] == ['22', '3']
