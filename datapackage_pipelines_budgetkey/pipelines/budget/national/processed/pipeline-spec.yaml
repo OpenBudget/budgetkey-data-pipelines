@@ -460,23 +460,7 @@ just-the-total:
     - pipeline: ./budget/national/processed/with-extras
 
   pipeline:
-    - run: add_metadata
-      parameters:
-        title: National Budget Totals
-        name: national-budget-totals
-    - run: load_resource
-      parameters:
-        url: dependency://./budget/national/processed/with-extras
-        resource: budget
-    - run: filter
-      parameters:
-        resources: budget
-        in:
-          -
-            code: '00'
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/budget/national/processed/totals
+    - flow: just_the_total
 
 
 roof-names:
@@ -486,35 +470,12 @@ roof-names:
     - pipeline: ./budget/national/processed/with-extras
 
   pipeline:
-    - run: add_metadata
-      parameters:
-        title: National Budget Main Item Names
-        name: national-budget-roof-names
-    - run: load_resource
-      parameters:
-        url: dependency://./budget/national/processed/with-extras
-        resource: budget
-    - run: filter_roofs
-      parameters:
-        resources: budget
-    - run: concatenate
-      parameters:
-        resources: budget
-        fields:
-          year: []
-          code: []
-          title: []
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/budget/national/processed/roof-names
+    - flow: roof_names
 
 
 category-explanations:
   pipeline:
-    - run: parse-category-explanations
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/budget/national/processed/category-explanations
+    - flow: category_explanations
 
 
 connected-items-explained:
@@ -527,39 +488,4 @@ connected-items-explained:
     - pipeline: ./budget/national/processed/connected-national-budgets
 
   pipeline:
-    - run: add_metadata
-      parameters:
-        title: National Budget (Joined with category-explanations)
-        name: connected-items-explained
-        revision: '2025.03.04'
-    - run: load_resource
-      parameters:
-        url: dependency://./budget/national/processed/category-explanations
-        resource: category-explanations
-    - run: load_resource
-      parameters:
-        url: dependency://./budget/national/processed/connected-national-budgets
-        resource: budget
-    - run: join
-      parameters:
-        source:
-          name: category-explanations
-          key: ['budget_code']
-          delete: true
-        target:
-          name: budget
-          key: ['code']
-          full: true
-        fields:
-          explanation: null
-          explanation_short: null
-          explanation_source:
-            name: source
-    - run: set_types
-      parameters:
-        types:
-          explanation_source:
-            es:index: false
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/budget/national/processed/connected-items-explained
+    - flow: connected_items_explained
