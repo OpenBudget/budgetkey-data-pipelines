@@ -15,7 +15,6 @@ def get_connection_string():
 
 
 def filter_resource(rows, stmt, k_fields, v_fields):
-    logging.info('connecting to %s', get_connection_string())
     conn = None
     engine = None
     for row in rows:
