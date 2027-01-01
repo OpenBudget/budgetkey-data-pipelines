@@ -2,14 +2,7 @@ ottoman-association-registry:
   title: רשימת אגודות עותומניות
   description: רשימת אגודות עותומניות, מתוך תשובה לבקשת חופש מידע
   pipeline:
-    - run: update_package
-      parameters:
-        name: ottoman-association-registry
-        title: רשימת אגודות עותומניות
-        revision: 2026-07-05
-        sources:
-          - title: אתר היחידה לחופש המידע
-            path: https://www.gov.il/BlobFolder/dynamiccollectorresultitem/foi6364/he/%D7%9E%D7%A9%D7%A8%D7%93%20%D7%94%D7%A4%D7%A0%D7%99%D7%9D%20-%20%D7%90%D7%92%D7%95%D7%93%D7%95%D7%AA%20%D7%A2%D7%95%D7%AA%D7%9E%D7%A0%D7%99%D7%95%D7%AA.xls
+    # Not in the flow, as only this step runs on another server
     - run: load
       runner: tzabar
       parameters:
@@ -21,33 +14,4 @@ ottoman-association-registry:
           - address
         skip_rows: [1]
         force_strings: true
-    - run: add_computed_field
-      parameters:
-        fields:
-          - operation: constant
-            target: kind
-            with: "ottoman-association"
-    - run: printer
-    - run: concatenate
-      parameters:
-        target:
-          name: ottoman-association-registry
-        fields:
-          id: ['מספר ישות']
-          name: ['שם הישות (שם האגודה)']
-          address: ['כתובת']
-          kind: []
-    - run: set_types
-      parameters:
-        types:
-          id:
-            type: string
-    - run: fix_values
-    - run: dump.to_path
-      parameters:
-          out-path: /var/datapackages/entities/ottoman/
-    - run: dump.to_sql
-      parameters:
-        tables:
-          ottoman_associations:
-            resource-name: ottoman-association-registry
+    - flow: ottoman_associations
