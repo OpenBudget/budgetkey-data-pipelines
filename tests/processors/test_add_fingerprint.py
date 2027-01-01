@@ -4,7 +4,8 @@ from decimal import Decimal
 
 import dataflows as DF
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine
 
 from datapackage_pipelines_budgetkey.processors import fingerprint as fingerprint_processor
 from datapackage_pipelines_budgetkey.processors.fingerprint import add_fingerprint
@@ -41,6 +42,11 @@ def test_unique_fingerprints():
     rows, _ = run([dict(name='טל בעמ'), dict(name='טל')],
                   add_fingerprint('res_1', 'name', target_field='fp', unique_fingerprints=True))
     assert [row['fp'] for row in rows[0]] == ['טל', None]
+
+
+def test_a_missing_name():
+    rows, _ = run([dict(name='טל'), dict(name=None)], add_fingerprint('res_1', 'name', target_field='fp'))
+    assert rows[0][1] == dict(name=None, fp='<empty>')
 
 
 def test_entity_fields(entities):
@@ -86,3 +92,31 @@ def test_other_resources_stay_as_they_are():
 def test_a_missing_resource_is_an_error():
     with pytest.raises(Exception):
         run([dict(name='טל')], add_fingerprint('other', 'name', target_field='fp'))
+
+
+@pytest.fixture
+def queries():
+    """The value that each query looked for"""
+    values = []
+
+    def listener(conn, cursor, statement, parameters, *_):
+        if 'from entity_fingerprints' in statement:
+            values.append(statement.split("'")[1] if not parameters else parameters[0])
+
+    event.listen(Engine, 'before_cursor_execute', listener)
+    yield values
+    event.remove(Engine, 'before_cursor_execute', listener)
+
+
+def test_an_entity_that_was_found_is_not_looked_up_again(entities, queries):
+    rows, _ = run([dict(name='טל', number='2'), dict(name='טל', number='2'), dict(name='טל', number=None),
+                   dict(name='טל', number=''), dict(name='אחר', number=None), dict(name='אחר', number=None)],
+                  add_fingerprint('res_1', 'name', source_id_field='number'))
+    assert [row['entity_id'] for row in rows[0]] == ['2', '2', '1', '1', None, None]
+    assert queries == ['2', 'טל', 'אחר', 'אחר']
+
+
+def test_an_id_with_a_quote_in_it(entities):
+    rows, _ = run([dict(name='אחר', number="2' or '1'='1"), dict(name='טל', number="2'")],
+                  add_fingerprint('res_1', 'name', source_id_field='number'))
+    assert [row['entity_id'] for row in rows[0]] == [None, '1']
