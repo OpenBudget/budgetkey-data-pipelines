@@ -35,15 +35,18 @@ def test_values_of_the_wrong_type_fail():
 
 def test_flow(run_flow, excel, monkeypatch):
     monkeypatch.setattr(endowments, 'INPUT', excel([ROW, dict(ROW, id='510000002', registration_year=None, areas_of_activity=None)]))
-    package, data, table = run_flow(endowments, 'endowments')
+    package, data, columns, table = run_flow(endowments, 'endowments')
     assert package['name'] == 'endowments-registry'
     resource, = package['resources']
     assert resource['name'] == 'endowments'
-    assert 'dpp:streaming' not in resource
     fields = {f['name']: f for f in resource['schema']['fields']}
     assert list(fields) == list(ROW) + ['kind']
     assert fields['areas_of_activity'] == {'name': 'areas_of_activity', 'type': 'array', 'format': 'default', 'es:itemType': 'string'}
     assert data[1:] == [
         'Endowment,510000001,Kind,1999,Endower,Purpose,"[""a"", ""b""]","[""c""]",10.5,2020,Internal,1,0,3,endowment',
         'Endowment,510000002,Kind,,Endower,Purpose,[],"[""c""]",10.5,2020,Internal,1,0,3,endowment']
-    assert [row[1] for row in table] == ['510000001', '510000002']
+    integers = ('registration_year', 'last_report_year', 'real_estate_properties', 'other_properties', 'trustees')
+    assert columns == [(f, 'INTEGER' if f in integers else 'FLOAT' if f == 'endowment_size' else 'TEXT', False) for f in fields]
+    assert table == [
+        ('Endowment', '510000001', 'Kind', 1999, 'Endower', 'Purpose', '["a", "b"]', '["c"]', 10.5, 2020, 'Internal', 1, 0, 3, 'endowment'),
+        ('Endowment', '510000002', 'Kind', None, 'Endower', 'Purpose', '[]', '["c"]', 10.5, 2020, 'Internal', 1, 0, 3, 'endowment')]

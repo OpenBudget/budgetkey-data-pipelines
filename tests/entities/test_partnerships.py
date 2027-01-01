@@ -38,13 +38,14 @@ def test_values_of_the_wrong_type_fail():
 
 def test_flow(run_flow, excel, monkeypatch):
     monkeypatch.setattr(partnerships, 'INPUT', excel([ROW, dict(ROW, name=None, name_en=None)]))
-    package, data, table = run_flow(partnerships, 'partnerships')
+    package, data, columns, table = run_flow(partnerships, 'partnerships')
     assert package['name'] == 'partnerships-registry'
     resource, = package['resources']
     assert resource['name'] == 'partnerships'
-    assert 'dpp:streaming' not in resource
     assert [f['name'] for f in resource['schema']['fields']] == list(ROW) + ['kind_he', 'kind']
     assert data[1:] == [
         '540000001,Partnership,LP,Limited,Registered,2001-12-31,City,Street,5,1234567,70,Israel,Someone,שותפות,partnership',
         '540000001,,None,Limited,Registered,2001-12-31,City,Street,5,1234567,70,Israel,Someone,שותפות,partnership']
-    assert [row[1:3] for row in table] == [('Partnership', 'LP'), (None, 'None')]
+    assert columns == [(f['name'], 'DATE' if f['type'] == 'date' else 'TEXT', False) for f in resource['schema']['fields']]
+    rest = ('Limited', 'Registered', '2001-12-31', 'City', 'Street', '5', '1234567', '70', 'Israel', 'Someone', 'שותפות', 'partnership')
+    assert table == [('540000001', 'Partnership', 'LP') + rest, ('540000001', None, 'None') + rest]

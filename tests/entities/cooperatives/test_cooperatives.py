@@ -104,13 +104,61 @@ def test_flow(run_flow, monkeypatch):
     monkeypatch.setattr(cooperatives_scraper, 'CooperativesScraper', RecordsCooperativesScraper)
     monkeypatch.setattr(RecordsCooperativesScraper, 'records',
                         [dict(Identity='570000001', Name='Name', RegistrationDate='02/01/1950', TownId=70)])
-    package, data, table = run_flow(cooperatives_scraper, 'cooperatives')
+    package, data, columns, table = run_flow(cooperatives_scraper, 'cooperatives')
     assert package['name'] == 'entities-cooperatives'
     resource, = package['resources']
     assert (resource['name'], resource['path'], resource['schema']['primaryKey']) == ('cooperatives', 'cooperatives.csv', ['id'])
-    assert 'dpp:streaming' not in resource
     assert resource['schema']['fields'][2] ==         {'name': 'cooperative_registration_date', 'type': 'datetime', 'format': '%Y-%m-%d %H:%M:%S'}
     assert data == [
         'id,name,cooperative_registration_date,phone,primary_type_id,primary_type,legal_status,municipality_id,inspector,address,mailing_address',
         '570000001,Name,1950-01-02 00:00:00,,,,,70,,,']
+    types = dict(cooperative_registration_date='DATETIME', primary_type_id='INTEGER', municipality_id='INTEGER')
+    assert columns == [(f, types.get(f, 'TEXT'), f == 'id') for f in data[0].split(',')]
     assert table == [('570000001', 'Name', '1950-01-02 00:00:00.000000', None, None, None, None, 70, None, None, None)]
+
+
+def test_requests_get(monkeypatch):
+    requested = []
+
+    class Response:
+        status = 200
+
+        def raise_for_status(self):
+            if self.status != 200:
+                raise IOError('status %d' % self.status)
+
+        def json(self):    # The API returns JSON inside a JSON string
+            return json.dumps([dict(Identity='570000001')])
+
+    def get(url, headers):
+        requested.append((url, headers))
+        return Response()
+
+    monkeypatch.setattr(cooperatives_scraper.requests, 'get', get)
+    assert CooperativesScraper().requests_get('http://example.com/') == [dict(Identity='570000001')]
+    assert requested == [('http://example.com/', {'Content-type': 'application/json'})]
+    monkeypatch.setattr(Response, 'status', 500)
+    with pytest.raises(IOError, match='500'):
+        CooperativesScraper().requests_get('http://example.com/')
+
+
+def test_limited_number_of_records(monkeypatch):
+    monkeypatch.setenv('OVERRIDE_COOPERATIVES_MAX_RESULTS', '20')
+    scraper = PagesCooperativesScraper(100)
+    assert len(list(scraper.get_cooperatives())) == 30
+    assert scraper.requested == [1, 16, 31]
+
+
+def test_stops_after_the_largest_number_of_pages():
+    scraper = RecordsCooperativesScraper()
+    scraper.records = [dict(Identity='short')] * 15
+    requested = []
+    get = scraper.requests_get
+    scraper.requests_get = lambda url: requested.append(url) or get(url)
+    assert list(scraper.get_cooperatives()) == []
+    assert len(requested) == 6667
+    assert 'FromRowNum=99991&' in requested[-1]
+
+
+def test_parse_date():
+    assert CooperativesScraper().parse_date('02/01/1950 10:20:30') == datetime.datetime(1950, 1, 2, 10, 20, 30)

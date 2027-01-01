@@ -38,10 +38,10 @@ def test_associations():
 
 
 def test_flow(run_flow):
-    package, data, table = run_flow(ottoman_associations, 'ottoman_associations', [source_row('589000001', address='')])
+    package, data, columns, table = run_flow(ottoman_associations, 'ottoman_associations', [source_row('589000001', address='')])
     assert package['name'] == 'ottoman-association-registry'
     assert package['revision'] == '2026-07-05T00:00:00'
     assert [r['name'] for r in package['resources']] == ['ottoman-association-registry']
-    assert 'dpp:streaming' not in package['resources'][0]
     assert data == ['id,name,address,kind', '589000001,Association,,ottoman-association']
+    assert columns == [(f, 'TEXT', False) for f in ('id', 'name', 'address', 'kind')]
     assert table == [('589000001', 'Association', None, 'ottoman-association')]
