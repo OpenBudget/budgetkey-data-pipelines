@@ -1,10 +1,9 @@
 import re
 import os
-import logging
 
 from sqlalchemy import create_engine, text
 
-from datapackage_pipelines.wrapper import ingest, spew
+from datapackage_pipelines_budgetkey.common.dpp_step import run_as_dpp_step
 
 DIGITS = re.compile(r'\d\d+')
 ENGLISH = re.compile('[a-zA-Z]+')
@@ -196,45 +195,49 @@ def fingerprint(rows, src_field, tgt_field, src_id_field, unique_fingerprints):
             yield row
 
 
-def process_resources(res_iter_, src_field, tgt_field, src_id_field, unique_fingerprints):
-    for res in res_iter_:
-        if res.spec['name'] == res_name:
-            yield fingerprint(res, src_field, tgt_field, src_id_field, unique_fingerprints)
+def add_fingerprint(resource, source_field, target_field=None, source_id_field=None, unique_fingerprints=False):
+    """
+    With a target_field: adds the fingerprint of the name in source_field. With unique_fingerprints, only the first
+    row with each fingerprint gets it.
+    Without a target_field: finds the entity in the table entity_fingerprints, by the id in source_id_field and then by
+    the name, and adds its entity_id, entity_name and entity_kind.
+    """
+    def func(package):
+        descriptor = next(res for res in package.pkg.descriptor['resources'] if res['name'] == resource)
+        if target_field:
+            descriptor['schema']['fields'].append({
+                'name': target_field,
+                'type': 'string',
+                'es:index': False
+            })
         else:
-            yield res
+            descriptor['schema']['fields'].extend([{
+                'name': 'entity_id',
+                'type': 'string',
+                'es:keyword': True
+            }, {
+                'name': 'entity_name',
+                'type': 'string'
+            }, {
+                'name': 'entity_kind',
+                'type': 'string',
+                'es:keyword': True
+            }])
+        yield package.pkg
+        for res in package:
+            if res.res.name == resource:
+                yield fingerprint(res, source_field, target_field, source_id_field, unique_fingerprints)
+            else:
+                yield res
+
+    return func
 
 
 if __name__ == "__main__":
-    parameters, dp, res_iter = ingest()
-    src_field = parameters['source-field']
-    src_id_field = parameters.get('source-id-field')
-    tgt_field = parameters.get('target-field')
-
-    res_name = parameters['resource-name']
-    unique_fingerprints = parameters.get('unique-fingerprints', False)
-
-    resource = next(iter(filter(
-        lambda res: res['name'] == res_name,
-        dp['resources']
-    )))
-    if tgt_field:
-        resource['schema']['fields'].append({
-            'name': tgt_field,
-            'type': 'string',
-            'es:index': False
-        })
-    else:
-        resource['schema']['fields'].extend([{
-            'name': 'entity_id',
-            'type': 'string',
-            'es:keyword': True
-        }, {
-            'name': 'entity_name',
-            'type': 'string'
-        }, {
-            'name': 'entity_kind',
-            'type': 'string',
-            'es:keyword': True
-        }])
-        
-    spew(dp, process_resources(res_iter, src_field, tgt_field, src_id_field, unique_fingerprints))
+    run_as_dpp_step(lambda parameters: add_fingerprint(
+        parameters['resource-name'],
+        parameters['source-field'],
+        target_field=parameters.get('target-field'),
+        source_id_field=parameters.get('source-id-field'),
+        unique_fingerprints=parameters.get('unique-fingerprints', False),
+    ))
