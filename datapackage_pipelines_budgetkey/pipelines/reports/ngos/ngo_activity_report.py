@@ -6,6 +6,7 @@ import dataflows as DF
 from datapackage_pipelines_budgetkey.pipelines.reports.ngos.ngo_report import (
     by_subset, groups_of_active, load_associations, make_report, most_common)
 
+OUTPUT = '/var/datapackages/reports/ngo-activity'
 COLUMNS = [
     'association_field_of_activity', 'association_field_of_activity_display', 'association_primary_field_of_activity',
     'association_activity_region_districts', 'association_yearly_turnover', 'association_num_of_employees',
@@ -67,6 +68,6 @@ def flow(*_):
     return DF.Flow(
         load_associations(COLUMNS),
         make_report('ngo-activity-report', activity_report, FIELDS, REPORT_FIELDS),
-        DF.dump_to_path('/var/datapackages/reports/ngo-activity'),
+        DF.dump_to_path(OUTPUT),
         DF.update_resource(-1, **{'dpp:streaming': True}),
     )

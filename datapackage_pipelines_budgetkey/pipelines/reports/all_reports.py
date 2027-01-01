@@ -1,6 +1,10 @@
 """All the reports together, for the search index: what's special in each report is inside `details`"""
 import dataflows as DF
 
+DISTRICTS = '/var/datapackages/reports/ngo-districts/datapackage.json'
+ACTIVITIES = '/var/datapackages/reports/ngo-activity/datapackage.json'
+OUTPUT = '/var/datapackages/reports/all'
+
 COMMON = ['key', 'kind', 'title']
 
 
@@ -38,10 +42,10 @@ def all_reports():
 
 def flow(*_):
     return DF.Flow(
-        DF.load('/var/datapackages/reports/ngo-districts/datapackage.json'),
-        DF.load('/var/datapackages/reports/ngo-activity/datapackage.json'),
+        DF.load(DISTRICTS),
+        DF.load(ACTIVITIES),
         all_reports(),
         DF.update_package(name='all-reports'),
-        DF.dump_to_path('/var/datapackages/reports/all'),
+        DF.dump_to_path(OUTPUT),
         DF.update_resource(-1, **{'dpp:streaming': True}),
     )
