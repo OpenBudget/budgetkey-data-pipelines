@@ -1,9 +1,10 @@
 import re
 import time
-import itertools
 import logging
 
-from datapackage_pipelines.utilities.resources import PROP_STREAMING
+import dataflows as DF
+
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
 from datapackage_pipelines_budgetkey.common.google_chrome import google_chrome_driver
 from selenium import webdriver
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
@@ -17,12 +18,10 @@ from selenium.webdriver.support.ui import Select
 
 from pyquery import PyQuery as pq
 
-from datapackage_pipelines.wrapper import ingest, spew
-
 
 LOGGER.setLevel(logging.WARNING)
 
-parameters, datapackage, res_iter = ingest()
+OUTPUT = '/var/datapackages/entities/special'
 
 slugs = {u"\u05ea\u05d0\u05d2\u05d9\u05d3\u05d9 \u05d4\u05d0\u05d6\u05d5\u05e8  (\u05d9\u05d5''\u05e9 )": 'west_bank_corporation',
          u'\u05d0\u05d9\u05d2\u05d5\u05d3\u05d9 \u05e2\u05e8\u05d9\u05dd': 'conurbation',
@@ -44,6 +43,26 @@ slugs = {u"\u05ea\u05d0\u05d2\u05d9\u05d3\u05d9 \u05d4\u05d0\u05d6\u05d5\u05e8  
          u'\u05e9\u05d9\u05e8\u05d5\u05ea\u05d9 \u05d3\u05ea': 'religion_service',
          u'\u05d2\u05de\u05d9\u05dc\u05d5\u05ea \u05d7\u05e1\u05d3\u05d9\u05dd  (\u05d2\u05de\u05d7 )': 'gamach',
          }
+
+KINDS = {'conurbation': 'איגוד ערים',
+         'drainage_authority': 'רשות ניקוז',
+         'foreign_company': 'חברת חוץ',
+         'foreign_representative': 'נציגות זרה',
+         'gamach': 'גמילות חסדים',
+         'government_office': 'משרד ממשלתי',
+         'health_service': 'שירות בריאות',
+         'house_committee': 'ועד בית',
+         'law_mandated_organization': 'תאגיד סטטוטורי',
+         'local_community_committee': 'ועד מקומי בישוב',
+         'local_planning_committee': 'ועדה מקומית לתכנון',
+         'municipal_parties': 'רשימה לרשות מקומית',
+         'municipal_precinct': 'רובע עירוני',
+         'municipality': 'רשות מקומית',
+         'professional_association': 'איגוד מקצועי',
+         'provident_fund': 'קופת גמל',
+         'religion_service': 'שירות דת',
+         'religious_court_sacred_property': 'הקדש בית דין דתי',
+         'west_bank_corporation': "תאגיד יו״ש"}
 
 headers = ['kind', 'name', 'id', 'street', 'house_number', 'city', 'zipcode']
 
@@ -149,15 +168,23 @@ def scrape():
     gcd.teardown()
 
 
-datapackage['resources'].append({
-    'name': 'special-entities',
-    PROP_STREAMING: True,
-    'path': 'data/special-entities.csv',
-    'schema': {
-        'fields': [
-            {'name': h, 'type': 'string'} for h in headers
-        ]
-    }
-})
+def special_entities(rows):
+    package = dict(resources=[dict(
+        name='special-entities',
+        path='data/special-entities.csv',
+        schema=dict(fields=[dict(name=h, type='string') for h in headers]),
+    )])
+    return DF.Flow(
+        DF.load((package, [rows])),
+        DF.add_field('kind_he', 'string', lambda row: KINDS[row['kind']]),
+    )
 
-spew(datapackage, itertools.chain(res_iter, [scrape()]))
+
+def flow(*_):
+    return DF.Flow(
+        special_entities(scrape()),
+        DF.update_package(name='special-entities-registry', title='מרשם ישויות ללא רשם בחוק'),
+        DF.dump_to_path(OUTPUT),
+        dump_to_sql_atomic({'special_entities': {'resource-name': 'special-entities'}}),
+        DF.update_resource(-1, **{'dpp:streaming': True}),
+    )

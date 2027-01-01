@@ -1,7 +1,11 @@
-from datapackage_pipelines.utilities.resources import PROP_STREAMING
-from datapackage_pipelines.wrapper import ingest, spew
 import requests, logging, datetime, os
 import json
+
+import dataflows as DF
+
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+
+OUTPUT = '/var/datapackages/entities/cooperatives'
 
 
 class CooperativesScraper(object):
@@ -71,11 +75,11 @@ class CooperativesScraper(object):
 
     def get_resource_descriptor(self, resource_name):
         return {"name": resource_name,
-                PROP_STREAMING: True,
                 "path": resource_name+".csv",
                 "schema": {"fields": [{'name': 'id', 'type': 'string'},
                                       {'name': 'name', 'type': 'string'},
-                                      {'name': 'cooperative_registration_date', 'type': 'datetime', 'format': '%d/%m/%Y'},
+                                      {'name': 'cooperative_registration_date', 'type': 'datetime', 'format': '%d/%m/%Y',
+                                       'outputFormat': '%Y-%m-%d %H:%M:%S'},
                                       {'name': 'phone', 'type': 'string'},
                                       {'name': 'primary_type_id', 'type': 'integer'},
                                       {'name': 'primary_type', 'type': 'string'},
@@ -94,8 +98,25 @@ class CooperativesScraper(object):
                                     ],
                            "primaryKey": ["id"]}}
 
-if __name__ == "__main__":
-    scraper = CooperativesScraper()
-    parameters, datapackage, resources = ingest()
-    datapackage["resources"] = [scraper.get_resource_descriptor(parameters["resource-name"])]
-    spew(datapackage, [scraper.get_cooperatives()])
+
+def cooperatives(scraper):
+    package = dict(resources=[scraper.get_resource_descriptor('cooperatives')])
+    return DF.Flow(
+        DF.load((package, [scraper.get_cooperatives()])),
+        DF.validate(),
+    )
+
+
+def flow(*_):
+    return DF.Flow(
+        cooperatives(CooperativesScraper()),
+        DF.update_package(
+            name='entities-cooperatives',
+            title='רשימת אגודות שיתופיות',
+            sources=[dict(title='אתר משרד הכלכלה', path='https://apps.moital.gov.il/CooperativeSocieties/')],
+        ),
+        # Without the format it writes 2020-01-31T00:00:00
+        DF.dump_to_path(OUTPUT, temporal_format_property='outputFormat'),
+        dump_to_sql_atomic({'cooperatives': {'resource-name': 'cooperatives'}}),
+        DF.update_resource(-1, **{'dpp:streaming': True}),
+    )

@@ -4,22 +4,4 @@ cooperatives:
   schedule:
     crontab: 0 0 mon * *
   pipeline:
-    - run: add_metadata
-      parameters:
-        name: entities-cooperatives
-        title: רשימת אגודות שיתופיות
-        sources:
-          - title: אתר משרד הכלכלה
-            path: https://apps.moital.gov.il/CooperativeSocieties/
-    - run: cooperatives_scraper
-      parameters:
-        resource-name: cooperatives
-    - run: set_types
-    - run: dump.to_path
-      parameters:
-          out-path: /var/datapackages/entities/cooperatives/
-    - run: dump.to_sql
-      parameters:
-        tables:
-          cooperatives:
-            resource-name: cooperatives
+    - flow: cooperatives_scraper

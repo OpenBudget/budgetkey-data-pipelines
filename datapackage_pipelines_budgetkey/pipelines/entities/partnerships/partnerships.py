@@ -1,8 +1,14 @@
+"""The partnerships, from a file in this folder"""
 import dataflows as DF
 
-def flow(*_):
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+
+INPUT = 'partnerships.xlsx'
+OUTPUT = '/var/datapackages/entities/partnerships'
+
+
+def partnerships():
     return DF.Flow(
-        DF.load('partnerships.xlsx'),
         DF.set_type('id', type='string', transform=str),
         DF.set_type('name_en', type='string', transform=str),
         DF.set_type('partnership_registration_date', type='date', format='%d/%m/%Y'),
@@ -14,9 +20,17 @@ def flow(*_):
         DF.set_type('partnership_country', type='string'),
         DF.set_type('partnership_located_at', type='string', transform=str),
         DF.add_field('kind_he', type='string', default='שותפות'),
-        DF.update_resource(-1, **{'name': 'partnerships'}),
-        DF.update_resource(-1, **{'dpp:streaming': True}),
+        DF.update_resource(-1, name='partnerships'),
+        DF.add_computed_field([{'operation': 'constant', 'target': 'kind', 'with': 'partnership'}]),
     )
 
-if __name__ == '__main__':
-    DF.Flow(flow(), DF.printer()).process()
+
+def flow(*_):
+    return DF.Flow(
+        DF.load(INPUT),
+        partnerships(),
+        DF.update_package(name='partnerships-registry', title='רשימת שותפויות'),
+        DF.dump_to_path(OUTPUT),
+        dump_to_sql_atomic({'partnerships': {'resource-name': 'partnerships'}}),
+        DF.update_resource(-1, **{'dpp:streaming': True}),
+    )
