@@ -106,13 +106,13 @@ processed:
           - publication_id
           - tender_type
           - tender_id
-    - run: dump.to_sql
+    - run: dump_to_path
+      parameters:
+        out-path: /var/datapackages/procurement/tenders/processed
+    - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           procurement_tenders_processed:
             resource-name: tenders
-    - run: dump_to_path
-      parameters:
-        out-path: /var/datapackages/procurement/tenders/processed
 
 
