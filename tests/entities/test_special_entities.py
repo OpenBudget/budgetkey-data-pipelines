@@ -20,7 +20,7 @@ def test_hebrew_name_of_the_kind():
 
 
 def test_every_kind_that_is_scraped_has_a_hebrew_name():
-    assert set(special_entities.slugs.values()) == set(special_entities.KINDS)
+    assert set(special_entities.SLUGS.values()) == set(special_entities.KINDS)
 
 
 def test_unknown_kind_fails():
@@ -143,8 +143,7 @@ def browse(monkeypatch):
         def chrome(wait):
             assert wait is False
             return site
-        for name, fake in dict(google_chrome_driver=chrome, WebDriverWait=Wait, Select=Select, ActionChains=Actions,
-                               scraped_ids=set()).items():
+        for name, fake in dict(google_chrome_driver=chrome, WebDriverWait=Wait, Select=Select, ActionChains=Actions).items():
             monkeypatch.setattr(special_entities, name, fake)
         monkeypatch.setattr(special_entities.time, 'sleep', site.sleeps.append)
         return site
@@ -188,6 +187,24 @@ def test_scrape_waits_an_hour_when_the_first_page_does_not_load(browse):
     site = browse({TOWNS: [[cells('500000001')]]}, fail_first=2)
     assert [r['id'] for r in special_entities.scrape()] == ['500000001']
     assert site.sleeps.count(3600) == 2
+    assert site.visits == 4    # It's loaded again after each failure, and then once more for the only kind
+
+
+def test_scrape_gives_up_when_the_first_page_never_loads(browse):
+    site = browse({TOWNS: [[cells('500000001')]]}, fail_first=1000)
+    with pytest.raises(RuntimeError, match='first page did not load in 6 tries'):
+        list(special_entities.scrape())
+    assert site.visits == 6
+    assert site.sleeps == [3600] * 5
+    assert site.closed
+
+
+def test_scrape_gives_up_when_the_results_never_load(browse):
+    site = browse({TOWNS: [[cells('500000001')]]}, fail_results=1000)
+    with pytest.raises(RuntimeError, match='The results of %s did not load in 20 tries' % TOWNS):
+        list(special_entities.scrape())
+    assert site.searches == [TOWNS] * 20
+    assert site.closed
 
 
 def test_scrape_searches_again_when_the_results_do_not_load(browse):
@@ -201,6 +218,20 @@ def test_scrape_stops_when_there_is_no_button_for_the_next_page(browse):
     site = browse({TOWNS: [[cells('500000001')]]}, page_end='<script>btnHaba</script>')
     assert [r['id'] for r in special_entities.scrape()] == ['500000001']
     assert site.closed
+
+
+def test_read_options():
+    page = '<option value="">All</option><option value="7"> Kind  A </option>\n<option value="12">B "x"</option>'
+    assert special_entities.read_options(page) == {'7': 'Kind  A', '12': 'B "x"'}
+
+
+def test_read_rows():
+    page = """<td>not a row, as it's alone in its line</td>
+        <tr><td align="right"> A &amp; B </td><td>500000001</td><td>&nbsp;</td><td></td><td>City</td><td>12345</td><td>extra</td></tr>
+        <tr><td>Short</td><td>500000002</td></tr>"""
+    assert list(special_entities.read_rows(page, 'gamach')) == [
+        dict(kind='gamach', name='A & B', id='500000001', street='', house_number='', city='City', zipcode='12345'),
+        dict(kind='gamach', name='Short', id='500000002')]
 
 
 def test_flow_with_the_scraper(run_flow, browse):

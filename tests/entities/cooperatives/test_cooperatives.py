@@ -158,7 +158,3 @@ def test_stops_after_the_largest_number_of_pages():
     assert list(scraper.get_cooperatives()) == []
     assert len(requested) == 6667
     assert 'FromRowNum=99991&' in requested[-1]
-
-
-def test_parse_date():
-    assert CooperativesScraper().parse_date('02/01/1950 10:20:30') == datetime.datetime(1950, 1, 2, 10, 20, 30)

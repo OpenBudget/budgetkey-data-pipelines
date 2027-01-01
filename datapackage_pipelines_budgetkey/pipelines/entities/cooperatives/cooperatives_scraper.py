@@ -1,4 +1,4 @@
-import requests, logging, datetime, os
+import requests, logging, os
 import json
 
 import dataflows as DF
@@ -13,10 +13,6 @@ class CooperativesScraper(object):
     BASE_URL = "https://govapps.economy.gov.il/CooperativeSocieties/api/Agudot/SearchData" \
                "?N_AGUDA=&C_STATUS_MISHPATI=&C_YESHUV=&C_SUG=&SHEM_AGUDA=" \
                "&FromRowNum={FromRowNum}&quantity={quantity}"
-
-
-    def parse_date(self, date):
-        return datetime.datetime.strptime(date, "%d/%m/%Y %H:%M:%S")
 
 
     def parse_integer(self, n):

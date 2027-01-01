@@ -1,48 +1,48 @@
+"""Public bodies that have no registry of their own, from the site of the Tax Authority. It's read with a browser"""
 import re
 import time
 import logging
 
 import dataflows as DF
-
-from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
-from datapackage_pipelines_budgetkey.common.google_chrome import google_chrome_driver
-from selenium import webdriver
+from pyquery import PyQuery as pq
 from selenium.common.exceptions import TimeoutException, NoSuchElementException
 from selenium.webdriver import ActionChains
 from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.remote.remote_connection import LOGGER
-from selenium.webdriver.common.desired_capabilities import DesiredCapabilities
-from selenium.webdriver.support.ui import Select
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
-from pyquery import PyQuery as pq
-
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+from datapackage_pipelines_budgetkey.common.google_chrome import google_chrome_driver
 
 LOGGER.setLevel(logging.WARNING)
 
+URL = 'https://www.misim.gov.il/mm_lelorasham/firstPage.aspx'
 OUTPUT = '/var/datapackages/entities/special'
 
-slugs = {u"\u05ea\u05d0\u05d2\u05d9\u05d3\u05d9 \u05d4\u05d0\u05d6\u05d5\u05e8  (\u05d9\u05d5''\u05e9 )": 'west_bank_corporation',
-         u'\u05d0\u05d9\u05d2\u05d5\u05d3\u05d9 \u05e2\u05e8\u05d9\u05dd': 'conurbation',
-         u'\u05d0\u05d9\u05d2\u05d5\u05d3\u05d9\u05dd \u05de\u05e7\u05e6\u05d5\u05e2\u05d9\u05d9\u05dd': 'professional_association',
-         u'\u05d2\u05d5\u05e4\u05d9\u05dd \u05e2"\u05e4 \u05d3\u05d9\u05df': 'law_mandated_organization',
-         u'\u05d4\u05e7\u05d3\u05e9 \u05d1\u05d9\u05ea \u05d3\u05d9\u05df \u05d3\u05ea\u05d9': 'religious_court_sacred_property',
-         u'\u05d5\u05d5\u05e2\u05d3\u05d9\u05dd \u05de\u05e7\u05d5\u05de\u05d9\u05d9\u05dd \u05d1\u05d9\u05e9\u05d5\u05d1\u05d9\u05dd': 'local_community_committee',
-         u'\u05d5\u05e2\u05d3\u05d5\u05ea \u05de\u05e7\u05d5\u05de\u05d9\u05d5\u05ea \u05dc\u05ea\u05db\u05e0\u05d5\u05df': 'local_planning_committee',
-         u'\u05d5\u05e2\u05d3\u05d9 \u05d1\u05ea\u05d9\u05dd': 'house_committee',
-         u'\u05d7\u05d1\u05e8\u05d5\u05ea \u05d7\u05d5\u05e5 \u05dc\u05d0 \u05e8\u05e9\u05d5\u05de\u05d5\u05ea': 'foreign_company',
-         u'\u05de\u05e9\u05e8\u05d3\u05d9 \u05de\u05de\u05e9\u05dc\u05d4': 'government_office',
-         u'\u05e0\u05e6\u05d9\u05d2\u05d5\u05d9\u05d5\u05ea \u05d6\u05e8\u05d5\u05ea': 'foreign_representative',
-         u'\u05e7\u05d5\u05e4\u05d5\u05ea \u05d2\u05de\u05dc': 'provident_fund',
-         u'\u05e8\u05d5\u05d1\u05e2\u05d9\u05dd \u05e2\u05d9\u05e8\u05d5\u05e0\u05d9\u05d9\u05dd': 'municipal_precinct',
-         u'\u05e8\u05e9\u05d5\u05d9\u05d5\u05ea \u05de\u05e7\u05d5\u05de\u05d9\u05d5\u05ea': 'municipality',
-         u'\u05e8\u05e9\u05d5\u05d9\u05d5\u05ea \u05e0\u05d9\u05e7\u05d5\u05d6': 'drainage_authority',
-         u'\u05e8\u05e9\u05d9\u05de\u05d5\u05ea \u05dc\u05e8\u05e9\u05d5\u05d9\u05d5\u05ea \u05d4\u05de\u05e7\u05d5\u05de\u05d9\u05d5\u05ea': 'municipal_parties',
-         u'\u05e9\u05d9\u05e8\u05d5\u05ea\u05d9 \u05d1\u05e8\u05d9\u05d0\u05d5\u05ea': 'health_service',
-         u'\u05e9\u05d9\u05e8\u05d5\u05ea\u05d9 \u05d3\u05ea': 'religion_service',
-         u'\u05d2\u05de\u05d9\u05dc\u05d5\u05ea \u05d7\u05e1\u05d3\u05d9\u05dd  (\u05d2\u05de\u05d7 )': 'gamach',
-         }
+FIRST_PAGE_TRIES = 6    # With an hour between them
+RESULTS_TRIES = 20      # For each kind
+
+# The kinds, by their names on the site
+SLUGS = {"תאגידי האזור  (יו''ש )": 'west_bank_corporation',
+         'איגודי ערים': 'conurbation',
+         'איגודים מקצועיים': 'professional_association',
+         'גופים ע"פ דין': 'law_mandated_organization',
+         'הקדש בית דין דתי': 'religious_court_sacred_property',
+         'וועדים מקומיים בישובים': 'local_community_committee',
+         'ועדות מקומיות לתכנון': 'local_planning_committee',
+         'ועדי בתים': 'house_committee',
+         'חברות חוץ לא רשומות': 'foreign_company',
+         'משרדי ממשלה': 'government_office',
+         'נציגויות זרות': 'foreign_representative',
+         'קופות גמל': 'provident_fund',
+         'רובעים עירוניים': 'municipal_precinct',
+         'רשויות מקומיות': 'municipality',
+         'רשויות ניקוז': 'drainage_authority',
+         'רשימות לרשויות המקומיות': 'municipal_parties',
+         'שירותי בריאות': 'health_service',
+         'שירותי דת': 'religion_service',
+         'גמילות חסדים  (גמח )': 'gamach'}
 
 KINDS = {'conurbation': 'איגוד ערים',
          'drainage_authority': 'רשות ניקוז',
@@ -64,115 +64,107 @@ KINDS = {'conurbation': 'איגוד ערים',
          'religious_court_sacred_property': 'הקדש בית דין דתי',
          'west_bank_corporation': "תאגיד יו״ש"}
 
-headers = ['kind', 'name', 'id', 'street', 'house_number', 'city', 'zipcode']
+HEADERS = ['kind', 'name', 'id', 'street', 'house_number', 'city', 'zipcode']
 
-scraped_ids = set()
+
+def read_options(page):
+    """The kinds that can be searched: {value: name}"""
+    return {k.strip(): v.strip() for k, v in re.findall(r'<option value="(\d+)">([^<]+)</option>', page)}
+
+
+def read_rows(page, kind):
+    for line in page.split('\n'):
+        for cells in re.findall('(<td.+</td>)', line):
+            values = [pq(x).text() for x in pq(cells).find('td')]
+            if values:    # There are none when it's a single cell, which isn't a row of results
+                yield dict(zip(HEADERS, [kind] + values))
+
+
+def click(driver, element):
+    ActionChains(driver).move_to_element(element)\
+                        .move_to_element_with_offset(element, xoffset=10, yoffset=10)\
+                        .click()\
+                        .perform()
+    time.sleep(3)
+
+
+def open_first_page(driver):
+    for i in range(FIRST_PAGE_TRIES):
+        if i:
+            logging.warning('The first page did not load, trying again in an hour')
+            time.sleep(3600)
+        driver.get(URL)
+        try:
+            WebDriverWait(driver, 10).until(EC.presence_of_element_located((By.ID, 'RadioBakasha1'))).click()
+            time.sleep(3)
+            return
+        except TimeoutException:
+            pass
+    raise RuntimeError('The first page did not load in %d tries: %s' % (FIRST_PAGE_TRIES, URL))
+
+
+def search(driver, value):
+    open_first_page(driver)
+    Select(driver.find_element_by_id('DropdownlistSugYeshut')).select_by_value(value)
+    time.sleep(3)
+    click(driver, driver.find_element_by_id('btnHipus'))
+
+
+def result_pages(driver, value, name):
+    """The pages of one kind. When a page doesn't load it starts again from the first, so pages can repeat"""
+    search(driver, value)
+    failures = 0
+    while True:
+        try:
+            WebDriverWait(driver, 60, poll_frequency=5).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, '#dgReshima tr.row1'))
+            )
+        except TimeoutException:
+            failures += 1
+            if failures == RESULTS_TRIES:
+                raise RuntimeError('The results of %s did not load in %d tries' % (name, RESULTS_TRIES))
+            logging.warning('The results of %s did not load, searching again', name)
+            time.sleep(10)
+            search(driver, value)
+            continue
+
+        page = driver.page_source
+        yield page
+        if 'btnHaba' not in page:
+            return
+        try:
+            button = driver.find_element_by_id('btnHaba')
+        except NoSuchElementException:
+            return
+        click(driver, button)
 
 
 def scrape():
-
-    gcd = google_chrome_driver(wait=False)
-    driver = gcd.driver
-
-    def prepare(msg=''):
-        logging.info('PREPARING')
-        driver.get("https://www.misim.gov.il/mm_lelorasham/firstPage.aspx")
-        # time.sleep(3)
-        # driver.execute_script('Display(1)');
-        while True:
-            try:
-                bakasha = WebDriverWait(driver, 10).until(
-                    EC.presence_of_element_located((By.ID, "RadioBakasha1"))
-                )
-                bakasha.click()
-                time.sleep(3)
-                return
-            except TimeoutException:
-                logging.warning('Failed to find radio button, retrying in a few (%s)', msg)
-                time.sleep(3600)
-
-
-    prepare()
-
-    # Prepare options
-    time.sleep(3)
-    logging.info('GETTING OPTIONS')
-    page = driver.page_source
-    option_re = re.compile('<option value="(\d+)">([^<]+)</option>')
-    options = option_re.findall(page)
-    logging.info('GETTING OPTIONS: %r', options)
-    options = dict((k.strip(), v.strip()) for k, v in options)
-
-    def select_option(selection_):
-        logging.info('OPTION %s (%s)', selection_, options[selection_])
-        select = Select(driver.find_element_by_id('DropdownlistSugYeshut'))
-        select.select_by_value(selection_)
-        # driver.find_element_by_css_selector('option[value="%s"]' % selection_).click()
-        time.sleep(3)
-        search_button = driver.find_element_by_id('btnHipus')
-        hover = ActionChains(driver).move_to_element(search_button)\
-                            .move_to_element_with_offset(search_button, xoffset=10, yoffset=10)\
-                            .click()\
-                            .perform()
-
-    for selection in options.keys():
-        if slugs.get(options[selection]) is None:
-            logging.warning('SKIPPING option #%s (%s)', selection, options[selection])
-            continue
-        logging.info('TRYING option #%s (%s)', selection, options[selection])
-        prepare('#%s (%s)' % (selection, options[selection]))
-        select_option(selection)
-        while True:
-            try:
-                WebDriverWait(driver, 60, poll_frequency=5).until(
-                    EC.presence_of_element_located((By.CSS_SELECTOR, "#dgReshima tr.row1"))
-                )
-            except TimeoutException:
-                logging.warning('FAILED TO GET ROWS, RETRYING OPTION')
-                time.sleep(10)
-                prepare()
-                select_option(selection)
+    chrome = google_chrome_driver(wait=False)
+    try:
+        driver = chrome.driver
+        open_first_page(driver)
+        ids = set()
+        for value, name in read_options(driver.page_source).items():
+            if name not in SLUGS:
+                logging.warning('SKIPPING option #%s (%s)', value, name)
                 continue
-
-            page = driver.page_source
-            row_re = re.compile('(<td.+</td>)')
-            for line in page.split('\n'):
-                row = row_re.findall(line)
-                if len(row) > 0:
-                    row = row[0]
-                    logging.info('ROW %r', row)
-                    row = ([slugs[options[selection]]] +
-                           [pq(x).text() for x in pq(row).find('td')])
-                    if len(row) == 1:
-                        continue
-                    logging.info('ROW %r', row)
-                    datum = dict(zip(headers, row))
-                    the_id = datum['id']
-                    if the_id not in scraped_ids:
-                        scraped_ids.add(the_id)
-                        yield datum
-
-            if 'btnHaba' in page:
-                try:
-                    next_button = driver.find_element_by_id('btnHaba')
-                except NoSuchElementException:
-                    break
-                hover = ActionChains(driver).move_to_element(next_button)\
-                                            .move_to_element_with_offset(next_button, xoffset=10, yoffset=10)\
-                                            .click()\
-                                            .perform()
-                time.sleep(3)
-            else:
-                break
-
-    gcd.teardown()
+            before = len(ids)
+            for page in result_pages(driver, value, name):
+                for row in read_rows(page, SLUGS[name]):
+                    if row['id'] not in ids:
+                        ids.add(row['id'])
+                        yield row
+            logging.info('%s: %d rows', name, len(ids) - before)
+    finally:
+        chrome.teardown()
 
 
 def special_entities(rows):
     package = dict(resources=[dict(
         name='special-entities',
         path='data/special-entities.csv',
-        schema=dict(fields=[dict(name=h, type='string') for h in headers]),
+        schema=dict(fields=[dict(name=h, type='string') for h in HEADERS]),
     )])
     return DF.Flow(
         DF.load((package, [rows])),
