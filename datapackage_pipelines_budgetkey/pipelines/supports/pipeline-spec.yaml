@@ -194,7 +194,7 @@ with-entities:
     - run: dump.to_path
       parameters:
         out-path: /var/datapackages/supports/with-entities
-    - run: dump.to_sql
+    - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           raw_supports:

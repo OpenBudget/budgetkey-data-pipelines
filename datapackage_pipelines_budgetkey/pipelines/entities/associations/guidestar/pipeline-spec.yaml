@@ -103,12 +103,11 @@ guidestar:
         target_column: association_is_new_org
         year_column: association_year_established
 
-    - run: dump_to_sql
+    - run: dump_to_path
+      parameters:
+        out-path: /var/datapackages/entities/associations/guidestar
+    - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           guidestar_processed:
             resource-name: guidestar
-
-    - run: dump_to_path
-      parameters:
-        out-path: /var/datapackages/entities/associations/guidestar
