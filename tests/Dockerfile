@@ -2,8 +2,8 @@
 FROM budgetkey/budgetkey-data-pipelines:latest
 
 USER root
-# Test the code of this checkout, not the code that's already in the image
-# (which is of the last deployed version).
+# The image has only the package and not the tests, so copy the whole checkout.
+# Test its code and not the one that's in the image, which may be of an older version when this is built by hand.
 COPY . /testenv
 WORKDIR /testenv
 ENV PYTHONPATH=/testenv

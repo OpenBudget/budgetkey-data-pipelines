@@ -424,19 +424,20 @@ def test_build_issues_keeps_one_finding_per_audit():
 
 
 def test_pace_spaces_requests_per_host(monkeypatch):
-    import time
     from concurrent.futures import ThreadPoolExecutor
-    monkeypatch.setitem(sc.MIN_INTERVAL, 'pace.test', 0.05)
-    times = []
-
-    def hit(_):
-        sc.pace('https://pace.test/x')
-        times.append(time.monotonic())
+    from types import SimpleNamespace
+    # The clock stands still, so that what's checked is the wait that pace() chose, and not how busy the computer is
+    waits = []
+    monkeypatch.setattr(sc, 'time', SimpleNamespace(monotonic=lambda: 1000, sleep=waits.append))
+    monkeypatch.setitem(sc.MIN_INTERVAL, 'pace.test', 5)
+    monkeypatch.delenv('STATE_COMPTROLLER_PACE', raising=False)
+    monkeypatch.setattr(sc, '_next_slot', {})
     with ThreadPoolExecutor(4) as executor:
-        list(executor.map(hit, range(6)))
-    times.sort()
-    gaps = [b - a for a, b in zip(times, times[1:])]
-    assert min(gaps) > 0.04
+        list(executor.map(sc.pace, ['https://pace.test/x'] * 6))
+    assert sorted(waits) == [5, 10, 15, 20, 25]     # The first one doesn't wait
+
+    sc.pace('https://another.test/x')
+    assert len(waits) == 5      # Another host has its own queue
 
 
 def test_find_duplicates_across_books(monkeypatch):
