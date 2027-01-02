@@ -4,6 +4,8 @@ import json
 import sqlite3
 
 import dataflows as DF
+import pytest
+from dataflows.processors.dumpers.to_path import PathDumper
 
 
 def write_package(folder, rows, types=None):
@@ -51,3 +53,18 @@ def key_columns(connection, table):
 
 def table_names(connection):
     return [name for name, in connection.execute("select name from sqlite_master where type = 'table'")]
+
+
+def check_table_stays_when_files_fail(module, connection, table, monkeypatch):
+    """The table is replaced last: when the files can't be written in full, the one of the previous run stays"""
+    write = PathDumper.write_file_to_output
+
+    def fail(self, filename, path):
+        if path == 'datapackage.json':
+            raise OSError('No space left')
+        return write(self, filename, path)
+
+    monkeypatch.setattr(PathDumper, 'write_file_to_output', fail)
+    with pytest.raises(Exception, match='No space left'):
+        module.flow().process()
+    assert [c['name'] for c in connection.execute('pragma table_info(%s)' % table)] == ['old']

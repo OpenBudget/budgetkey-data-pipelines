@@ -1,3 +1,6 @@
+"""The support programs: one row for each program_key, with its years, names, budget codes, recipients and amounts"""
+from itertools import groupby
+
 import dataflows as DF
 
 from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
@@ -5,193 +8,131 @@ from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sq
 INPUT = '/var/datapackages/supports/with-entities/datapackage.json'
 OUTPUT = '/var/datapackages/support-programs/all'
 
-def group_analyze():
+NOT_INDEXED = {'es:index': False, 'es:itemType': 'object'}
+TEXTS = {'es:itemType': 'string'}
 
-    def analyze_group(program_key, rows):
-        """Analyze a group of rows with the same key."""
-        if not rows:
-            return None
 
-        ## Analyze titles
-        all_titles = dict()
-        for row in rows:
-            all_titles.setdefault(row.get('support_title'), set()).add(row.get('year_requested'))
-        all_titles = [
-            [min(years), max(years), title] for title, years in all_titles.items()
-        ]
-        all_titles.sort(key=lambda x: x[1])
-        title = all_titles[-1][2] if all_titles else None
+def total(rows, field):
+    return sum(float(row[field] or 0) for row in rows)
 
-        ## Budget Codes
-        all_budget_codes = set()
-        for row in rows:
-            budget_codes = row.get('resolved_budget_codes', [])
-            for bc in budget_codes:
-                all_budget_codes.add((bc.get('year'), bc.get('code'), bc.get('title'), bc.get('doc_id')))
-        all_budget_codes = [list(bc) for bc in sorted(all_budget_codes, key=lambda x: x[0])]
 
-        ## Supporting Ministries
-        all_supporting_ministries = dict()
-        for row in rows:
-            try:
-                sm = row['supporting_ministry']
-                if sm:
-                    all_supporting_ministries.setdefault(sm, set()).add(row.get('year_requested'))
-                else:
-                    print(f'No supporting ministry for row: {row}')
-            except KeyError as e:
-                print(f'Missing key {e} in row: {row}')
-        all_supporting_ministries = [
-            [min(years), max(years), sm] for sm, years in all_supporting_ministries.items()
-        ]
-        all_supporting_ministries.sort(key=lambda x: x[1])
-        supporting_ministry = all_supporting_ministries[-1][2] if all_supporting_ministries else None
+def ratio(part, whole, default=None):
+    return part / whole if whole else default
 
-        ## Request Types
-        all_request_types = set()
-        for row in rows:
-            all_request_types.add((row.get('year_requested'), row.get('request_type')))
-        all_request_types = sorted(all_request_types, key=lambda x: x[0])
-        request_type = all_request_types[-1][1] if all_request_types else None
 
-        ## Analyze recipients
-        all_recipients = dict()
-        for row in rows:
-            row['amount_approved'] = float(row.get('amount_approved') or 0)
-            row['amount_paid'] = float(row.get('amount_paid') or 0)
-            entity_id = row.get('entity_id')
-            if entity_id:
-                e = all_recipients.setdefault(entity_id, dict(
-                    id=entity_id,
-                    name=row.get('entity_name'),
-                    kind=row.get('entity_kind') or 'other',
-                    total_approved=0,
-                    total_paid=0,
-                    per_year=dict(),
-                ))
-                e['total_approved'] += row.get('amount_approved')
-                e['total_paid'] += row.get('amount_paid')
-                year = row.get('year_requested')
-                if year:
-                    py = e['per_year'].setdefault(year, dict(
-                        approved=0,
-                        paid=0,
-                    ))
-                    py['approved'] += row.get('amount_approved')
-                    py['paid'] += row.get('amount_paid')
-        all_recipients = sorted(all_recipients.values(), key=lambda x: x['total_paid'] or -1, reverse=True)
-        for entity in all_recipients:
-            for py in entity['per_year'].values():
-                py['utilization'] = py['paid'] / py['approved'] if py['approved'] else None
-            utilizations = [
-                py['utilization'] for py in entity['per_year'].values() if py['utilization'] is not None
-            ]
-            entity['average_utilization'] = sum(utilizations) / len(utilizations) if utilizations else None
-        entity_avg_utilizations = [
-            entity['average_utilization'] for entity in all_recipients if entity['average_utilization'] is not None
-        ]
-        average_utilization = sum(entity_avg_utilizations) / len(entity_avg_utilizations) if entity_avg_utilizations else None
+def average(values):
+    values = [value for value in values if value is not None]
+    return ratio(sum(values), len(values))
 
-        ## Analyze years
-        per_year = dict()
-        for row in rows:
-            year = row.get('year_requested')
-            if year:
-                py = per_year.setdefault(year, dict(
-                    approved=0,
-                    paid=0,
-                ))
-                py['approved'] += row.get('amount_approved', 0)
-                py['paid'] += row.get('amount_paid', 0)
-        for year, py in per_year.items():
-            entity_utilization_year = [
-                e['per_year'].get(year, {}).get('utilization')
-                for e in all_recipients
-            ]
-            entity_utilization_year = [
-                u for u in entity_utilization_year if u is not None
-            ]
-            py['average_utilization'] = sum(entity_utilization_year) / len(entity_utilization_year) if entity_utilization_year else None
 
-        ## Analyze entity kinds
-        all_entity_kinds = dict()
-        for row in rows:
-            entity_kind = row.get('entity_kind') or 'other'
-            ek = all_entity_kinds.setdefault(entity_kind, dict(
-                kind=entity_kind,
-                count=0,
-                total_approved=0,
-                total_paid=0,
-                per_year=dict(),
-            ))
-            ek['count'] += 1
-            ek['total_approved'] += row.get('amount_approved')
-            ek['total_paid'] += row.get('amount_paid')
-            year = row.get('year_requested')
-            if year:
-                py = ek['per_year'].setdefault(year, dict(
-                    approved=0,
-                    paid=0,
-                ))
-                py['approved'] += row.get('amount_approved')
-                py['paid'] += row.get('amount_paid')
+def group(rows, get_key):
+    groups = {}
+    for row in rows:
+        groups.setdefault(get_key(row), []).append(row)
+    return groups
 
-        total_approved = sum(ek['total_approved'] for ek in all_entity_kinds.values())
-        total_paid = sum(ek['total_paid'] for ek in all_entity_kinds.values())
-        for ek in all_entity_kinds.values():
-            for py in ek['per_year'].values():
-                py['utilization'] = py['paid'] / py['approved'] if py['approved'] else None
-            utilizations = [
-                py['utilization'] for py in ek['per_year'].values() if py['utilization'] is not None
-            ]
-            ek['average_utilization'] = sum(utilizations) / len(utilizations) if utilizations else None
 
-            ek['pct'] = ek['count'] / sum(x['count'] for x in all_entity_kinds.values()) if all_entity_kinds else 0
-            ek['pct_approved'] = ek['total_approved'] / total_approved if total_approved else 0
-            ek['pct_paid'] = ek['total_paid'] / total_paid if total_paid else 0
+def get_year(row):
+    return row['year_requested']
 
-        max_year = max(row.get('year_requested', 0) for row in rows)
-        min_year = min(row.get('year_requested', 0) for row in rows)
-        return {
-            'program_key': program_key,
-            'title': title,
-            'all_titles': all_titles,
-            'budget_codes': all_budget_codes,
-            'supporting_ministry': supporting_ministry,
-            'request_type': request_type,
-            'all_supporting_ministries': all_supporting_ministries,
-            'total_entities': len(all_recipients),
-            'total_entity_kinds': len(all_entity_kinds),
-            'entity_kinds': list(all_entity_kinds.values()),
-            'total_approved': total_approved,
-            'total_paid': total_paid,
-            'average_utilization': average_utilization,
-            'per_year': per_year,
-            'min_year': min_year,
-            'max_year': max_year,
-            'year_range': f'{min_year}-{max_year}' if min_year < max_year else str(min_year),
-            'year_span': max_year - min_year + 1,
-            'recipients': all_recipients,
-        }
 
-    def func(rows):
-        current_key = None
-        collated = []
-        for row in rows:
-            key = row.get('program_key')
-            if key != current_key:
-                if collated:
-                    ret = analyze_group(current_key, collated)
-                    if ret:
-                        yield ret
-                current_key = key
-                collated = []
-            collated.append(row)
-        if collated:
-            ret = analyze_group(current_key, collated)
-            if ret:
-                yield ret
+def get_kind(row):
+    return row['entity_kind'] or 'other'
+
+
+def amounts(rows):
+    """What was approved and paid, in total and in each year"""
+    per_year = {}
+    for year, year_rows in group(rows, get_year).items():
+        approved, paid = total(year_rows, 'amount_approved'), total(year_rows, 'amount_paid')
+        per_year[year] = dict(approved=approved, paid=paid, utilization=ratio(paid, approved))
+    return dict(
+        total_approved=total(rows, 'amount_approved'),
+        total_paid=total(rows, 'amount_paid'),
+        per_year=per_year,
+        average_utilization=average(year['utilization'] for year in per_year.values()),
+    )
+
+
+def names_by_year(rows, field):
+    """The names that the program had: [first year, last year, name], and the latest is the last one"""
+    names = [[min(map(get_year, name_rows)), max(map(get_year, name_rows)), name]
+             for name, name_rows in group(rows, lambda row: row[field]).items()]
+    return sorted(names, key=lambda name: name[1])
+
+
+def get_recipients(rows):
+    entities = group([row for row in rows if row['entity_id']], lambda row: row['entity_id'])
+    recipients = [dict(id=entity_id, name=entity_rows[0]['entity_name'], kind=get_kind(entity_rows[0]),
+                       **amounts(entity_rows))
+                  for entity_id, entity_rows in entities.items()]
+    return sorted(recipients, key=lambda entity: entity['total_paid'] or -1, reverse=True)
+
+
+def get_entity_kinds(rows):
+    kinds = [dict(kind=kind, count=len(kind_rows), **amounts(kind_rows))
+             for kind, kind_rows in group(rows, get_kind).items()]
+    total_approved, total_paid = (sum(kind[field] for kind in kinds) for field in ('total_approved', 'total_paid'))
+    for kind in kinds:
+        kind['pct'] = kind['count'] / len(rows)
+        kind['pct_approved'] = ratio(kind['total_approved'], total_approved, 0)
+        kind['pct_paid'] = ratio(kind['total_paid'], total_paid, 0)
+    return kinds
+
+
+def get_years(rows, recipients):
+    """The amounts of each year. The utilization is the average of the recipients, and not that of the sums"""
+    return {year: dict(approved=sums['approved'], paid=sums['paid'], average_utilization=average(
+                recipient['per_year'][year]['utilization'] for recipient in recipients if year in recipient['per_year']))
+            for year, sums in amounts(rows)['per_year'].items()}
+
+
+def analyze_program(program_key, rows):
+    titles = names_by_year(rows, 'support_title')
+    ministries = names_by_year([row for row in rows if row['supporting_ministry']], 'supporting_ministry')
+    # Lists and not tuples, which dump_to_sql doesn't accept inside an array
+    budget_codes = sorted({(code['year'], code['code'], code['title'], code['doc_id'])
+                           for row in rows for code in row['resolved_budget_codes']}, key=lambda code: code[0])
+    request_types = sorted({(row['year_requested'], row['request_type']) for row in rows}, key=lambda x: x[0])
+    recipients = get_recipients(rows)
+    kinds = get_entity_kinds(rows)
+    min_year, max_year = min(map(get_year, rows)), max(map(get_year, rows))
+    return dict(
+        program_key=program_key,
+        title=titles[-1][2],
+        all_titles=titles,
+        budget_codes=[list(code) for code in budget_codes],
+        supporting_ministry=ministries[-1][2] if ministries else None,
+        request_type=request_types[-1][1],
+        all_supporting_ministries=ministries,
+        total_entities=len(recipients),
+        total_entity_kinds=len(kinds),
+        entity_kinds=kinds,
+        total_approved=sum(kind['total_approved'] for kind in kinds),
+        total_paid=sum(kind['total_paid'] for kind in kinds),
+        average_utilization=average(recipient['average_utilization'] for recipient in recipients),
+        per_year=get_years(rows, recipients),
+        min_year=min_year,
+        max_year=max_year,
+        year_range=f'{min_year}-{max_year}' if min_year < max_year else str(min_year),
+        year_span=max_year - min_year + 1,
+        recipients=recipients,
+    )
+
+
+def score(row):
+    return 1 + row['total_approved'] / 1000 / (row['year_span'] ** 0.5)
+
+
+def analyze_programs(rows):
+    for program_key, program_rows in groupby(rows, lambda row: row['program_key']):
+        yield analyze_program(program_key, list(program_rows))
+
+
+def analyze():
     return DF.Flow(
+        DF.filter_rows(lambda row: row['program_key'] is not None),
+        DF.sort_rows('{program_key}'),
         DF.add_field('title', 'string', **{'es:title': True}),
         DF.add_field('total_entities', 'integer'),
         DF.add_field('total_entity_kinds', 'integer'),
@@ -203,12 +144,12 @@ def group_analyze():
         DF.add_field('max_year', 'integer'),
         DF.add_field('year_range', 'string'),
         DF.add_field('year_span', 'integer'),
-        DF.add_field('all_titles', 'array', **{'es:itemType': 'string'}),
-        DF.add_field('all_supporting_ministries', 'array', **{'es:itemType': 'string'}),
-        DF.add_field('budget_codes', 'array', **{'es:index': False, 'es:itemType': 'object'}),
-        DF.add_field('entity_kinds', 'array', **{'es:index': False, 'es:itemType': 'object'}),
-        DF.add_field('recipients', 'array', **{'es:index': False, 'es:itemType': 'object'}),
-        func,
+        DF.add_field('all_titles', 'array', **TEXTS),
+        DF.add_field('all_supporting_ministries', 'array', **TEXTS),
+        DF.add_field('budget_codes', 'array', **NOT_INDEXED),
+        DF.add_field('entity_kinds', 'array', **NOT_INDEXED),
+        DF.add_field('recipients', 'array', **NOT_INDEXED),
+        analyze_programs,
         DF.select_fields([
             'program_key',
             'title',
@@ -232,25 +173,7 @@ def group_analyze():
         ]),
         DF.set_type('supporting_ministry', **{'es:keyword': True}),
         DF.set_type('request_type', **{'es:keyword': True}),
-    )
-
-def score():
-
-    def func(row):
-        row['score'] = 1 + row.get('total_approved', 0) / 1000 / (row.get('year_span', 1) ** 0.5)
-        return row
-
-    return DF.Flow(
-        DF.add_field('score', 'number', default=0),
-        func,
-    )
-
-def analyze():
-    return DF.Flow(
-        DF.filter_rows(lambda row: row.get('program_key') is not None),
-        DF.sort_rows('{program_key}'),
-        group_analyze(),
-        score(),
+        DF.add_field('score', 'number', score),
         DF.update_resource(-1, name='support_programs'),
         DF.set_primary_key(['program_key']),
     )

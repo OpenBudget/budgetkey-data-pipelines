@@ -2,10 +2,10 @@ from decimal import Decimal
 from unittest import mock
 
 import pytest
-from dataflows.processors.dumpers.to_path import PathDumper
 
 from datapackage_pipelines_budgetkey.pipelines.supports import assign_keys
-from .chain_helpers import connect, key_columns, read_package, table_names, table_rows, write_package
+from .chain_helpers import (
+    check_table_stays_when_files_fail, connect, key_columns, read_package, table_names, table_rows, write_package)
 
 TABLE = 'raw_supports_with_keys'
 ANY_OF_BOTH = mock.ANY      # Chosen by the order of a set, so it may change from run to run
@@ -18,10 +18,14 @@ def support(year, code, title, approved='100', recipient='עמותה לדוגמ�
                 amount_approved=Decimal(approved))
 
 
-def run(tmp_path, monkeypatch, *rows):
+def prepare(tmp_path, monkeypatch, *rows):
     write_package(tmp_path / 'input', rows, TYPES)
     monkeypatch.setattr(assign_keys, 'INPUT', str(tmp_path / 'input' / 'datapackage.json'))
     monkeypatch.setattr(assign_keys, 'OUTPUT', str(tmp_path / 'output'))
+
+
+def run(tmp_path, monkeypatch, *rows):
+    prepare(tmp_path, monkeypatch, *rows)
     package, _ = assign_keys.flow().process()
     return package.descriptor
 
@@ -69,14 +73,8 @@ def test_the_pipeline_from_end_to_end(tmp_path, monkeypatch):
 
 def test_the_table_stays_when_the_files_fail(tmp_path, monkeypatch):
     db = connect(tmp_path, monkeypatch, TABLE)
-
-    def fail(*_):
-        raise OSError('No space left')
-
-    monkeypatch.setattr(PathDumper, 'write_file_to_output', fail)
-    with pytest.raises(Exception, match='No space left'):
-        run(tmp_path, monkeypatch, support(2019, '0000000001', 'תכנית א'))
-    assert [c['name'] for c in db.execute('pragma table_info(%s)' % TABLE)] == ['old']
+    prepare(tmp_path, monkeypatch, support(2019, '0000000001', 'תכנית א'))
+    check_table_stays_when_files_fail(assign_keys, db, TABLE, monkeypatch)
 
 
 def test_a_program_keeps_its_key_when_its_code_changes(keys):

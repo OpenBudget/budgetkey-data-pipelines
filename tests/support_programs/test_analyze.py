@@ -3,11 +3,11 @@ from decimal import Decimal
 
 import dataflows as DF
 import pytest
-from dataflows.processors.dumpers.to_path import PathDumper
 
 from datapackage_pipelines_budgetkey.pipelines.support_programs import analyze
 from tests.supports.chain_helpers import (
-    attributes, connect, key_columns, read_package, table_names, table_rows, write_package)
+    attributes, check_table_stays_when_files_fail, connect, key_columns, read_package, table_names,
+    table_rows, write_package)
 
 TABLE = 'support_programs'
 TYPES = dict(program_key='string', support_title='string', supporting_ministry='string', request_type='string',
@@ -178,11 +178,4 @@ def test_the_pipeline_from_end_to_end(tmp_path, monkeypatch):
 
 def test_the_table_stays_when_the_files_fail(tmp_path, monkeypatch):
     db = prepare(tmp_path, monkeypatch, support())
-
-    def fail(*_):
-        raise OSError('No space left')
-
-    monkeypatch.setattr(PathDumper, 'write_file_to_output', fail)
-    with pytest.raises(Exception, match='No space left'):
-        analyze.flow().process()
-    assert [c['name'] for c in db.execute('pragma table_info(%s)' % TABLE)] == ['old']
+    check_table_stays_when_files_fail(analyze, db, TABLE, monkeypatch)
