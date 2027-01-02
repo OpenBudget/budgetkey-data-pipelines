@@ -17,7 +17,7 @@ FILES = {
     'approv_explain': ('yearly-budgets/BudgetChanges_past_approv_explain_', '.zip', 'application/zip'),
 }
 
-# The years before it have steps of their own in the pipeline-spec.yaml files
+# The files of the years before it are listed in national_budget_changes.py and in change_explanations.py
 FIRST_YEAR = 2026
 
 

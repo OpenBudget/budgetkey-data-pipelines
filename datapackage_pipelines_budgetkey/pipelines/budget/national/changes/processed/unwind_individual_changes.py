@@ -1,3 +1,4 @@
+"""A row for each change, instead of a row for each transaction"""
 import dataflows as DF
 
 def unwind():
@@ -62,15 +63,4 @@ def unwind():
             'commitment_limit_diff',
             'personnel_max_diff',
         ]),
-    )
-
-
-def flow(params, *_):
-    out_path = params['out']
-
-    return DF.Flow(
-        unwind(),
-        DF.set_primary_key(None),
-        DF.dump_to_path(out_path),
-        DF.update_resource(-1, **{'dpp:streaming': True}),    
     )
