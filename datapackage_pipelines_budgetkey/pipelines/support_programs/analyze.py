@@ -1,5 +1,10 @@
 import dataflows as DF
 
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+
+INPUT = '/var/datapackages/supports/with-entities/datapackage.json'
+OUTPUT = '/var/datapackages/support-programs/all'
+
 def group_analyze():
 
     def analyze_group(program_key, rows):
@@ -12,7 +17,7 @@ def group_analyze():
         for row in rows:
             all_titles.setdefault(row.get('support_title'), set()).add(row.get('year_requested'))
         all_titles = [
-            (min(years), max(years), title) for title, years in all_titles.items()
+            [min(years), max(years), title] for title, years in all_titles.items()
         ]
         all_titles.sort(key=lambda x: x[1])
         title = all_titles[-1][2] if all_titles else None
@@ -23,7 +28,7 @@ def group_analyze():
             budget_codes = row.get('resolved_budget_codes', [])
             for bc in budget_codes:
                 all_budget_codes.add((bc.get('year'), bc.get('code'), bc.get('title'), bc.get('doc_id')))
-        all_budget_codes = sorted(all_budget_codes, key=lambda x: x[0])
+        all_budget_codes = [list(bc) for bc in sorted(all_budget_codes, key=lambda x: x[0])]
 
         ## Supporting Ministries
         all_supporting_ministries = dict()
@@ -240,22 +245,26 @@ def score():
         func,
     )
 
-def analyze(debug=False):
+def analyze():
     return DF.Flow(
         DF.filter_rows(lambda row: row.get('program_key') is not None),
         DF.sort_rows('{program_key}'),
         group_analyze(),
         score(),
-        DF.update_resource(-1, name='support_programs', **{'dpp:streaming': True}),
+        DF.update_resource(-1, name='support_programs'),
+        DF.set_primary_key(['program_key']),
     )
 
+
 def flow(*_):
-    return analyze()
-
-if __name__ == '__main__':
-    DF.Flow(
-        analyze(debug=True),
-        DF.printer(),
-        DF.dump_to_path('tmp_support_programs'),
-    ).process()
-
+    return DF.Flow(
+        DF.load(INPUT, resources='supports'),
+        analyze(),
+        DF.update_package(name='all-support-programs', title='All support programs with analyzed data',
+                          revision='2025-29-07-01'),
+        DF.dump_to_path(OUTPUT),
+        dump_to_sql_atomic(dict(
+            support_programs={'resource-name': 'support_programs', 'indexes_fields': [['program_key']]},
+        ), engine='env://DPP_DB_ENGINE'),
+        DF.update_resource(-1, **{'dpp:streaming': True}),
+    )

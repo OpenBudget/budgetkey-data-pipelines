@@ -1,15 +1,21 @@
 import re
 import dataflows as DF
 
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+
+INPUT = '/var/datapackages/supports/all/datapackage.json'
+OUTPUT = '/var/datapackages/supports/with-keys'
+
 class Clusterer():
 
     HEB = re.compile(r'[\u0590-\u05FF]+')
 
-    clusters = dict()
-    by_code = dict()
-    by_title = dict()
-    dedup = dict()
-    top_year = 0
+    def __init__(self):
+        self.clusters = dict()
+        self.by_code = dict()
+        self.by_title = dict()
+        self.dedup = dict()
+        self.top_year = 0
 
     @staticmethod
     def just_hebrew(s):
@@ -93,35 +99,29 @@ class Clusterer():
         """Return all titles associated with a given key."""
         return sorted(set(o['title'] for o in self.clusters[key]))
 
-def add_keys(local=False, clusterer=None):
-    SOURCE = '/var/datapackages/supports/all' if local else 'https://next.obudget.org/datapackages/supports/all'
-    SOURCE += '/datapackage.json'
-    clusterer = clusterer or Clusterer()
-    DF.Flow(
-        DF.load(SOURCE),
+def sorted_supports():
+    return DF.Flow(
+        DF.load(INPUT),
         DF.sort_rows('{year_requested}{budget_code}'),
+    )
+
+
+def flow(*_):
+    clusterer = Clusterer()
+    DF.Flow(        # The keys have to be known before the first row is written
+        sorted_supports(),
         DF.filter_rows(lambda row: row.get('amount_approved') > 0),
         DF.filter_rows(lambda row: row.get('support_title') not in (None, '', 'אינו מוקצה')),
         lambda row: clusterer.process_row(row),
     ).process()
     return DF.Flow(
-        DF.load(SOURCE),
-        DF.sort_rows('{year_requested}{budget_code}'),
+        sorted_supports(),
         DF.add_field('program_key', 'string', default=lambda row: clusterer.key(row)),
+        DF.update_package(name='all-supports-with-keys', title='All support data with entities',
+                          revision='2025-12-01-01'),
+        DF.dump_to_path(OUTPUT),
+        dump_to_sql_atomic(dict(
+            raw_supports_with_keys={'resource-name': 'supports'},
+        ), engine='env://DPP_DB_ENGINE'),
         DF.update_resource(-1, **{'dpp:streaming': True}),
     )
-
-def flow(*_):
-    return add_keys(local=True)
-
-if __name__ == '__main__':
-    clusterer = Clusterer()
-    DF.Flow(
-        add_keys(local=False, clusterer=clusterer),
-        DF.printer(),
-        DF.dump_to_path('tmp_add_keys'),
-    ).process()
-
-    # for k in clusterer.sorted_keys():
-    #     print('\n'.join(clusterer.titles_for_key(k)))
-    #     print('-' * 20)
