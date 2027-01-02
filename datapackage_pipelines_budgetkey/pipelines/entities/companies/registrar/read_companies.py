@@ -1,10 +1,12 @@
-import requests
+"""The companies in the registrar's file at data.gov.il"""
 from dataflows import (
-    Flow, load, concatenate, update_resource,
-    set_primary_key, set_type, printer
+    Flow, concatenate, dump_to_path, printer, set_primary_key, set_type, update_package, update_resource
 )
+from datapackage_pipelines_budgetkey.common.dump_to_sql_atomic import dump_to_sql_atomic
+from datapackage_pipelines_budgetkey.pipelines.entities.companies.registrar.csv_format import PlainBooleans
 from datapackage_pipelines_budgetkey.processors import data_gov_il_resource
 
+OUTPUT = '/var/datapackages/entities/companies/scraper'
 
 # Map the original column headers (in Hebrew) to the new column names (in English)
 COLUMN_HEADERS_MAPPER = {
@@ -76,10 +78,8 @@ companies = {
 }
 
 
-def flow(*_):
-    print('reading companies...')
+def read_companies():
     return Flow(
-        data_gov_il_resource.flow(companies),
         fix_values(),
         concatenate(_get_columns_mapping_dict(), target=dict(name='company-details')),
         set_type('id', type='string'),
@@ -93,11 +93,17 @@ def flow(*_):
         # becomes entities' details.pob, which Elasticsearch has mapped as text, so a type change breaks indexing.
         set_type('company_pob', type='string', transform=lambda v: None if v is None else str(v)),
         clear_bool_values,
-        update_resource(**{'dpp:streaming': True}, resources='company-details'),
         set_primary_key(['id'], resources='company-details'),
-        printer(),
     )
 
 
-if __name__ == '__main__':
-    flow().process()
+def flow(*_):
+    return Flow(
+        data_gov_il_resource.flow(companies),
+        read_companies(),
+        printer(),
+        update_package(name='company-registry', title='חברות פעילות מתוך רשם החברות'),
+        dump_to_sql_atomic({'company_details': {'resource-name': 'company-details'}}),
+        dump_to_path(OUTPUT, file_formatters={'csv': PlainBooleans}),
+        update_resource(-1, **{'dpp:streaming': True}),
+    )

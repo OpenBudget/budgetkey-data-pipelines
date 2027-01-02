@@ -4,73 +4,14 @@ scraper:
   schedule:
     crontab: "0 0 * * *"
   pipeline:
-    - run: add_metadata
-      parameters:
-        name: company-registry
-        title: חברות פעילות מתוך רשם החברות
     - flow: read_companies
-      # runner: tzabar
-    # - run: set_primary_key
-    #   parameters:
-    #     company-details:
-    #       - id
-    - run: dump.to_sql
-      parameters:
-        tables:
-          company_details:
-            resource-name: company-details
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/entities/companies/scraper  
 
 details:
   dependencies:
     - pipeline: ./entities/companies/registrar/scraper
-    # - pipeline: ./entities/companies/government/registrar/government_companies
 
   schedule:
     crontab: "0 20 * * *"
 
   pipeline:
-    - run: add_metadata
-      parameters:
-        name: company-details
-        title: נתונים פומביים על חברות המופיעים באתר רשם החברות
-    # - run: load_resource
-    #   parameters:
-    #     url: dependency://./entities/companies/government/registrar/government_companies
-    #     resource: government-companies
-
-    - run: load_resource
-      parameters:
-        url: dependency://./entities/companies/registrar/scraper
-        resource: company-details
-
-    - run: stream_remote_resources
-    # - run: join
-    #   parameters:
-    #     source:
-    #       name: government-companies
-    #       delete: true
-    #       key:
-    #         - company_number
-    #     target:
-    #       name: company-details
-    #       key:
-    #         - id
-    #     fields:
-    #       government_company_info: null
-
-    - run: sample
-    - run: fix_values
-    - run: set_types
-      parameters:
-        types:
-          company_last_report_year:
-            type: integer
-          company_postal_code:
-            type: string
-          #   es:index: false
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/entities/companies/registrar/details
+    - flow: company_details

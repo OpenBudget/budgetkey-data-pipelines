@@ -4,40 +4,4 @@ registry:
   schedule:
     crontab: 15 15 mon * *
   pipeline:
-    - run: add_metadata
-      parameters:
-        name: association-registry
-        title: עמותות פעילות מרשם העמותות
-    - run: data_gov_il_resource
-      parameters:
-        dataset-name: moj-amutot
-        resource-id: 'be5b7935-3922-45d4-9638-08871b17ec95'
-        resource:
-          name: association-registry-aux
-    - run: concatenate
-      parameters:
-        target:
-          name: association-registry
-        fields:
-          Association_Number:
-            - מספר עמותה
-          Association_Registration_Date:
-            - תאריך רישום עמותה
-          Association_Name:
-            - שם עמותה בעברית
-    - run: set_types
-      parameters:
-        types:
-          'Association_Registration_Date':
-            type: date
-            format: '%d/%m/%Y'
-          'Association_Number':
-            type: string
-    - run: dump.to_path
-      parameters:
-        out-path: /var/datapackages/entities/associations/registrar/
-    - run: dump.to_sql
-      parameters:
-        tables:
-          association_registry:
-            resource-name: association-registry
+    - flow: association_registry
