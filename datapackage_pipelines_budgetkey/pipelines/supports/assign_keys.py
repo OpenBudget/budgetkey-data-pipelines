@@ -53,16 +53,19 @@ class Programs:
         if identity in self.keys:
             return
         code, title, _ = identity
-        key = self.find(row, self.by_code[code] | self.by_title[title]) or '%s_%s' % (code, title)
+        key = self.find(row, code, title) or '%s_%s' % (code, title)
         self.keys[identity] = key
         self.by_code[code].add(key)
         self.by_title[title].add(key)
         self.rows.setdefault(key, []).append(
             {name: row[name] for name in ('budget_code', 'support_title', 'year_requested')})
 
-    def find(self, row, candidates):
-        scores = {key: max(similarity(program_row, row) for program_row in self.rows[key]) for key in candidates}
-        best = max(scores, key=scores.get, default=None)
+    def find(self, row, code, title):
+        """The most similar program. Between equals, one that had the same budget code, and then the first by its key.
+        The order has to be fixed: the order of a set changes from run to run, and pages would move between programs"""
+        scores = {key: max(similarity(program_row, row) for program_row in self.rows[key])
+                  for key in self.by_code[code] | self.by_title[title]}
+        best = min(scores, key=lambda key: (-scores[key], key not in self.by_code[code], key), default=None)
         return best if scores.get(best) else None
 
     def key(self, row):

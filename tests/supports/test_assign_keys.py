@@ -1,5 +1,4 @@
 from decimal import Decimal
-from unittest import mock
 
 import pytest
 
@@ -8,7 +7,6 @@ from .chain_helpers import (
     check_table_stays_when_files_fail, connect, key_columns, read_package, table_names, table_rows, write_package)
 
 TABLE = 'raw_supports_with_keys'
-ANY_OF_BOTH = mock.ANY      # Chosen by the order of a set, so it may change from run to run
 TYPES = dict(year_requested='integer', budget_code='string', support_title='string', recipient='string',
              amount_approved='number')
 
@@ -97,9 +95,24 @@ def test_the_same_code_and_title_win_over_only_one_of_them(keys):
         support(2018, '0000000001', 'תכנית א'),
         support(2018, '0000000002', 'תכנית ב'),
         support(2019, '0000000002', 'תכנית ב'),
-        support(2020, '0000000002', 'תכנית א'),     # The code of one, the title of the other
         support(2021, '0000000001', 'תכנית א'),
-    ) == ['0000000001_תכניתא', '0000000002_תכניתב', '0000000002_תכניתב', ANY_OF_BOTH, '0000000001_תכניתא']
+    ) == ['0000000001_תכניתא', '0000000002_תכניתב', '0000000002_תכניתב', '0000000001_תכניתא']
+
+
+@pytest.mark.parametrize('by_code, by_title', [('1', '2'), ('2', '1')])
+def test_the_code_wins_over_the_title(keys, by_code, by_title):
+    code, other = ('000000000' + digit for digit in (by_code, by_title))
+    assert keys(support(2018, code, 'תכנית א'), support(2018, other, 'תכנית ב'), support(2019, code, 'תכנית ב'))[-1] \
+        == code + '_תכניתא'
+
+
+def test_equal_programs_are_chosen_by_their_key(keys):
+    """And not by the order of a set of strings, which changes from run to run"""
+    same_title = [support(2018, '%04d000000' % ministry, 'תכנית א') for ministry in range(10, 30)]
+    same_code = [support(2018, '0099000000', 'שם ' + letter) for letter in 'טחזוהדגבא']
+    found = keys(*same_title, support(2019, '0088000000', 'תכנית א'), *same_code, support(2019, '0099000000', 'אחר'))
+    assert len(set(found)) == len(same_title) + len(same_code)
+    assert found[-2:] == ['0010000000_תכניתא', '0099000000_שםא']
 
 
 def test_two_titles_in_the_same_year_are_two_programs(keys):
