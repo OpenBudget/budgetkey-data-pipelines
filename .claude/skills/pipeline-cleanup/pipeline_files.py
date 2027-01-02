@@ -6,7 +6,8 @@
                                       (--outputs-only, --inputs-only)
     run <pipeline> <dir> <name>       copies <dir>/inputs to <dir>/<name> and runs the pipeline there with dpp, instead
                                       of in /var/datapackages (--ref origin/master: that version of the code, and not
-                                      the working tree). It has an empty database, <dir>/<name>/db.sqlite
+                                      the working tree). It has an empty database, <dir>/<name>/db.sqlite, or the one in
+                                      --db postgresql://... (a temporary one, never production's)
     compare <old> <new>               compares two datapackage folders: resources, schema, and all the rows
                                       (--ignore field,field  --float-digits N)
 
@@ -26,6 +27,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from email.utils import parsedate_to_datetime
 
 STATUS = 'https://pipelines.obudget.org/api/raw/'
@@ -38,6 +40,11 @@ csv.field_size_limit(sys.maxsize)
 def open_url(url, method='GET'):
     request = urllib.request.Request(url, headers={'User-Agent': 'pipelines-check'}, method=method)
     return urllib.request.urlopen(request, timeout=120)
+
+
+def open_data(folder, path, method='GET'):
+    """A data file. Without a new address each time, the CDN may give a copy that is hours old"""
+    return open_url('%s%s/%s?nocache=%s' % (FILES, folder, urllib.parse.quote(path), uuid.uuid4().hex), method)
 
 
 def status(pipeline):
@@ -106,7 +113,7 @@ def modified(folder):
     """When the data was written, or None. (datapackage.json is also written by runs that fail)"""
     try:
         package = json.load(open_url(FILES + folder + '/datapackage.json'))
-        dates = [open_url(FILES + folder + '/' + urllib.parse.quote(path), 'HEAD').headers['Last-Modified']
+        dates = [open_data(folder, path, 'HEAD').headers['Last-Modified']
                  for path in paths_of(package)]
         return max(map(parsedate_to_datetime, dates)) if dates else None
     except urllib.error.HTTPError:
@@ -156,7 +163,7 @@ def download(folder, target):
         if not out.startswith(os.path.normpath(base) + os.sep):
             raise ValueError('Unexpected path in %s: %s' % (folder, path))
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open_url(FILES + folder + '/' + urllib.parse.quote(path)) as r, open(out, 'wb') as f:
+        with open_data(folder, path) as r, open(out, 'wb') as f:
             shutil.copyfileobj(r, f)
         print('  %s (%.1f MB)' % (out, os.path.getsize(out) / 1e6))
     with open(os.path.join(base, 'datapackage.json'), 'wb') as f:
@@ -174,7 +181,7 @@ def fetch(pipeline, target, which):
                 print('  %s: not available (%s)' % (folder, e))
 
 
-def run(pipeline, target, name_of_run, ref):
+def run(pipeline, target, name_of_run, ref, db=None):
     """Runs a copy of the code in which only this pipeline is defined, and the paths are of a local folder"""
     import yaml
     out = os.path.abspath(os.path.join(target, name_of_run))
@@ -214,7 +221,7 @@ def run(pipeline, target, name_of_run, ref):
             # There's no status to look them up in, as the other pipelines aren't here
             text = re.sub(r'dependency://([\w./\-]+)', lambda m: '%s%s/datapackage.json' % (ROOT, dependency(m[1])), text)
             f.write(text.replace(ROOT[:-1], out))
-        db = 'sqlite:///' + os.path.join(out, 'db.sqlite')
+        db = db or 'sqlite:///' + os.path.join(out, 'db.sqlite')
         env = dict(os.environ, PYTHONPATH=tree, DPP_DB_ENGINE=db, DATAFLOWS_DB_ENGINE=db,
                    DPP_PROCESSOR_PATH=os.path.join(tree, PIPELINES.split('/')[0], 'processors'),
                    PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ['PATH'])
@@ -301,6 +308,7 @@ if __name__ == '__main__':
     p.add_argument('dir')
     p.add_argument('name')
     p.add_argument('--ref')
+    p.add_argument('--db')
     p = commands.add_parser('compare')
     p.add_argument('old')
     p.add_argument('new')
@@ -312,6 +320,6 @@ if __name__ == '__main__':
     elif args.command == 'fetch':
         fetch(args.pipeline, args.dir, args.which)
     elif args.command == 'run':
-        sys.exit(run(args.pipeline, args.dir, args.name, args.ref))
+        sys.exit(run(args.pipeline, args.dir, args.name, args.ref, args.db))
     elif not compare(args.old, args.new, set(filter(None, args.ignore.split(','))), args.float_digits):
         sys.exit(1)

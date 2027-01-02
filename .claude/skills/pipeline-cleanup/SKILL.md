@@ -44,7 +44,11 @@ as `/var/datapackages` on the server. They can be large: the contracts are gigab
 
 ## Converting a pipeline
 
-One pipeline at a time, and **don't change behaviour in the same PR**. If you find a bug, keep it, and open an issue.
+**Don't change the output in the same PR.** If you find a bug, keep it, and open an issue. If a fix is small and really
+belongs there, put it in a commit of its own, and list in the PR which rows and values change.
+
+Very bad code (side effects on import, endless retries, swallowed errors, dead branches) may be rewritten on the way, as
+long as tests back it up: first write tests for what it does now, then change it.
 
 1. `info` and `fetch`.
 2. **Run the old code** and compare its output with production's. If they're the same, you have a trustworthy baseline.
@@ -53,14 +57,23 @@ One pipeline at a time, and **don't change behaviour in the same PR**. If you fi
 3. **Convert**, in the layout below.
 4. **Run the new code** with `run`, and not only by calling the flow from Python, which hides the first trap below.
 5. `compare` old and new. It has to say `SAME`. Explain in the PR every field that you `--ignore`.
-6. **Write tests** for the logic, with a few rows that you make up. Include missing values, and what's special in this
-   pipeline. Don't copy personal details from the data into tests.
+6. **Write tests**, with a few rows that you make up. Don't copy personal details from the data into them.
+   - The logic: include missing values, and what's special in this pipeline.
+   - **Each `flow()` from end to end**: small files in `tmp_path`, the path constants replaced with `monkeypatch`, and
+     SQLite through `DATAFLOWS_DB_ENGINE`. Check the rows in the file and in the table, the primary key, the names, and
+     the `es:*` attributes. Without this, tests of the parts passed while the pipeline failed in production (#291).
+   - Aim for 100% of the lines and branches of the new code (`coverage run --branch`).
+   - Break the code in a few ways, also in its wiring, and see that a test fails each time.
 7. Compare the time that both runs print. See *Large pipelines*.
 8. Open a PR that says what was compared: how many rows, and with which result. After it's merged, use the
    `pipeline-watch` skill, and then `fetch --outputs-only` and `compare` once more.
 
-`run` has an empty database, and no secrets except those in your environment. For a pipeline that reads tables, scrapes,
-or calls paid services, move that part to its own function and compare the rest, with the same rows given to both.
+`run` has an empty database, and no secrets except those in your environment. SQLite keeps dates as texts, so for a
+pipeline that reads a table, or writes lists, objects or dates to one, use a temporary Postgres in docker with `--db`.
+
+For a pipeline that scrapes or calls paid services, move that part to its own function and compare the rest, with the
+same rows given to both. Then **try a few real pages too**, if the site allows it: a scraper that matches production
+exactly can still stop halfway through the site's list (#310).
 Check whether a pipeline sends anything out (emails, uploads, the search index) **before** you run it.
 
 ### Layout
@@ -127,6 +140,23 @@ is mechanical. When in doubt, read the wrapper: what matters is the defaults.
 - **The order of a crontab here** is celery's: minute, hour, day of week, day of month, month.
 - **A changed pipeline runs again** after the deploy, and so does everything that depends on it. A push to master also
   stops whatever is running. Check the status page before you merge, and collect a few conversions into one merge.
+
+- **The order of the dumps**: keep it as it was. `dump_to_sql` turns the Decimals inside arrays and objects into floats in
+  the rows that it passes on, and `dump_to_path` fails on such Decimals.
+- **Rows that were read back from published files aren't the real rows**: they have floats inside lists, and dates as
+  texts. Prove a conversion from the pipeline's own inputs, and not from its output.
+- **`dependency://` stops working** when the pipeline that it points to becomes a flow. Change its readers to the path.
+- **`aggregate: set` has a random order**, which changes in every run. Run both versions with `PYTHONHASHSEED=0`.
+- **`DF.join` changes the dictionary of fields** that it gets, so don't use the same one twice.
+- **`DF.dump_to_path` adds `trueValues` and `falseValues`** to boolean fields, and a pipeline that copies the attributes of
+  fields, like `entities/all`, passes them on. See
+  `entities/companies/registrar/csv_format.py` (#307).
+- **Flows need file names of their own**: when two folders have a flow with the same file name, a change may be looked for
+  in the wrong one, and the pipeline doesn't run again (#304).
+- **The CDN keeps old CSV files for hours**, next to a fresh `datapackage.json`. `fetch` gets around it. If you download
+  in another way, add `?nocache=<random number>` to the address.
+- **A full disk looks like broken code**: dataflows keeps temporary databases, and they get corrupted. Check the free
+  space when a run fails with a strange SQLite error. In docker, start Redis with `--save ""`.
 
 ### Large pipelines
 
