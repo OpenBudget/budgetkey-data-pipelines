@@ -106,13 +106,15 @@ processed:
           - publication_id
           - tender_type
           - tender_id
-    - run: dump_to_path
-      parameters:
-        out-path: /var/datapackages/procurement/tenders/processed
+    # Before dump_to_path: writing to the table also turns the Decimals inside arrays and objects into floats,
+    # and dump_to_path fails on them
     - flow: datapackage_pipelines_budgetkey.processors.dump_to_sql_atomic
       parameters:
         tables:
           procurement_tenders_processed:
             resource-name: tenders
+    - run: dump_to_path
+      parameters:
+        out-path: /var/datapackages/procurement/tenders/processed
 
 
