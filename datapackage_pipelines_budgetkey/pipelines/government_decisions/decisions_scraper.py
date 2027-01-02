@@ -16,11 +16,13 @@ OUTPUT = '/var/datapackages/government_decisions/scraper'
 
 SITE_URL = 'https://www.gov.il'
 SEARCH_PAGE_RESULTS_URL = SITE_URL + '/he/api/PolicyApi/Index?PmoMinistersComittee=&skip={skip}&limit={limit}'
+PAGE_SIZE = 50      # The site doesn't give more
 TIMEOUT = 180
 TRIES = 5
 WAIT = 60
 
 DATE_FORMAT = '%Y-%m-%dT%H:%M:%SZ'
+NO_DATE = '0001-'      # The site gives the year 1 for a few decisions without a date
 RESOURCE = {
     'name': 'gov_decisions',
     'path': 'data/government_decisions.csv',
@@ -81,57 +83,64 @@ def first(values):
     return values[0] if values else None
 
 
+def get_date(value):
+    return None if value and value.startswith(NO_DATE) else value
+
+
 def parse_decision(result, session):
     number = result.get('ProcedureNumberNumeric')
     offices = result.get('ConnectedOffices')
     return {
         'text': sanitize_html(pq(result['Content']) if result['Content'] else None),
         'linked_docs': get_links(result['Content'], session),
-        'doc_published_date': result['DocPublishedDate'],
-        'doc_update_date': result['DocUpdateDate'],
+        'doc_published_date': get_date(result['DocPublishedDate']),
+        'doc_update_date': get_date(result['DocUpdateDate']),
         'id': result['ItemUniqueId'],
         'office': offices[0]['Title'] if offices else '',
         'government': first(result.get('PmoGovernmentDesc') or result.get('PmoGovernment')),
         'policy_type': first(result.get('PolicyTypeDesc') or ['']),
         'procedure_number': number if number and number < 2 ** 32 else None,
         'procedure_number_str': result['ProcedureNumber'],
-        'publish_date': result['DocPublishedDate'],
+        'publish_date': get_date(result['DocPublishedDate']),
         'title': result['Title'],
         'unit': first(result.get('UnitsDesc') or result.get('Units')),
-        'update_date': result['DocUpdateDate'],
+        'update_date': get_date(result['DocUpdateDate']),
         'url_id': result['UrlName'],
         'score': 1,
     }
 
 
-def get_page(session, skip, limit):
-    url = SEARCH_PAGE_RESULTS_URL.format(skip=skip, limit=limit)
-    return session.get(url, timeout=TIMEOUT).json()
-
-
-def get_next_page(session, count):
+def get_page(session, skip):
+    """The results from this place in the list on, and the length of the whole list"""
+    url = SEARCH_PAGE_RESULTS_URL.format(skip=skip, limit=skip + PAGE_SIZE)
     for _ in range(TRIES):
         try:
-            return get_page(session, skip=count, limit=count + 10).get('results') or []
+            page = session.get(url, timeout=TIMEOUT).json()
+            results, total = page['results'] or [], page['total']
+            assert results or skip >= total, 'An empty page before the end'
+            return results, total
         except Exception as e:
-            logging.warning('Failed to load the decisions after the first %d: %r', count, e)
+            logging.warning('Failed to load the decisions from place %d: %r', skip, e)
             time.sleep(WAIT)
-    raise RuntimeError('Failed %d times to load the decisions after the first %d' % (TRIES, count))
+    raise RuntimeError('Failed %d times to load the decisions from place %d' % (TRIES, skip))
+
+
+def get_results(session):
+    """The whole list. Our place in it is the number of results that we got, including those that the list repeats"""
+    skip, total = 0, 1
+    while skip < total:
+        results, total = get_page(session, skip)
+        yield from results
+        skip += len(results)
 
 
 def get_decisions(session):
-    """All the decisions, until a page has nothing new"""
     found = set()
-    results = get_page(session, skip=0, limit=10)['results']
-    while True:
-        count = len(found)
-        for result in results:
-            if result['ItemUniqueId'] not in found:
-                found.add(result['ItemUniqueId'])
-                yield parse_decision(result, session)
-        if len(found) == count:
-            return
-        results = get_next_page(session, len(found))
+    for result in get_results(session):
+        if result['ItemUniqueId'] not in found:
+            found.add(result['ItemUniqueId'])
+            yield parse_decision(result, session)
+    assert found, 'The site has no decisions'
 
 
 def decisions(session):

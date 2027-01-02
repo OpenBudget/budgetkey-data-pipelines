@@ -48,7 +48,7 @@ class Site:
             if isinstance(failure, Exception):
                 raise failure
             return Response(answer=failure)
-        return Response(answer=dict(results=self.decisions[skip:skip + 2]))
+        return Response(answer=dict(results=self.decisions[skip:skip + 2], total=len(self.decisions)))
 
 
 class Storage:
@@ -141,6 +141,11 @@ def test_parse_decision_missing_values():
     assert empty['government'] is None and empty['unit'] is None and empty['procedure_number'] is None
 
 
+def test_the_year_1_is_not_a_date():
+    row = decisions_scraper.parse_decision(decision('1', DocPublishedDate='0001-01-01T00:00:00Z'), Site())
+    assert (row['publish_date'], row['doc_published_date'], row['update_date']) == (None, None, '2020-02-01T00:00:00Z')
+
+
 def test_parse_decision_codes_when_there_are_no_descriptions():
     row = decisions_scraper.parse_decision(decision(
         '1', PmoGovernmentDesc=[], PmoGovernment=['37'], UnitsDesc=None, Units=['5']), Site())
@@ -160,7 +165,7 @@ def ids(site):
 def test_all_the_pages_are_read():
     site = Site(map(decision, 'abcde'))
     assert ids(site) == list('abcde')
-    assert site.pages == [(0, 10), (2, 12), (4, 14), (5, 15)]
+    assert site.pages == [(0, 50), (2, 52), (4, 54)]
 
 
 def test_decisions_that_repeat_are_dropped():
@@ -168,39 +173,36 @@ def test_decisions_that_repeat_are_dropped():
     assert ids(site) == ['a', 'b', 'c']
 
 
-def test_it_stops_at_a_page_with_nothing_new():
-    assert ids(Site(map(decision, 'abab' + 'cd'))) == ['a', 'b']
+def test_it_goes_on_after_a_page_with_nothing_new():
+    """The real list has such pages in the middle, and the scraper used to stop there"""
+    site = Site(map(decision, 'abab' + 'cd'))
+    assert ids(site) == list('abcd')
+    assert [skip for skip, _ in site.pages] == [0, 2, 4]
 
 
-def test_no_decisions():
-    site = Site()
-    assert ids(site) == []
-    assert site.pages == [(0, 10)]
-
-
-@pytest.mark.parametrize('answer,error', [({'error': 'x'}, KeyError), ({'results': None}, TypeError)])
-def test_a_bad_first_page_is_an_error_and_not_an_empty_list(answer, error):
-    site = Site()
-    site.get = lambda url, timeout: Response(answer=answer)
-    with pytest.raises(error):
-        ids(site)
-
-
-def test_a_page_that_fails_is_loaded_again(waits):
-    site = Site(map(decision, 'abcd'), failures=[OSError('made up')] * 4)
+@pytest.mark.parametrize('failure', [
+    OSError('made up'), {'error': 'x'}, {'results': None, 'total': 4}, {'results': [], 'total': 4}])
+def test_a_page_that_fails_is_loaded_again(failure, waits):
+    site = Site(map(decision, 'abcd'), failures=[failure] * 4)
     assert ids(site) == list('abcd')
     assert waits == [60] * 4
+    assert site.pages == [(0, 50)] + [(2, 52)] * 5
 
 
 def test_it_gives_up_on_a_page_that_always_fails(waits):
-    with pytest.raises(RuntimeError, match='5 times'):
+    with pytest.raises(RuntimeError, match='5 times to load the decisions from place 2'):
         ids(Site(map(decision, 'abcd'), failures=[OSError('made up')] * 5))
     assert waits == [60] * 5
 
 
-def test_it_stops_at_an_answer_without_results(waits):
-    assert ids(Site(map(decision, 'abcd'), failures=[dict(error='x')])) == ['a', 'b']
-    assert waits == []
+def test_the_list_may_get_shorter_while_it_is_read():
+    assert ids(Site(map(decision, 'abcd'), failures=[dict(results=[], total=2)])) == ['a', 'b']
+
+
+def test_a_site_without_decisions_is_an_error():
+    """Otherwise the file would be emptied"""
+    with pytest.raises(AssertionError, match='no decisions'):
+        ids(Site())
 
 
 @pytest.fixture
