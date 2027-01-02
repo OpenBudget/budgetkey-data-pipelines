@@ -1,36 +1,28 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-python-with-github-actions
+# Runs the tests of each pull request. On master they run as a part of the deploy (see deploy.yml).
 
 name: Run Tests
 
 on:
-  push:
-    branches: [ master ]
+  pull_request:
   workflow_dispatch:
-  
+
+# Code of a pull request doesn't need any secrets, and shouldn't get them
+permissions:
+  contents: read
+
+# A new push to the pull request replaces the run of the previous one
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  test:
 
     runs-on: ubuntu-24.04
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Python 3.9
-      uses: actions/setup-python@v2
-      with:
-        python-version: 3.9
+    - uses: actions/checkout@v4
     - name: Build
-      env:
-        TRAVIS_CI_OPERATOR: "1"
-        DOCKER_USER: ${{ secrets.DOCKER_USERNAME }}
-        DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
-        GITHUB_TOKEN: ${{ secrets.K8S_GITHUB_TOKEN }}
-      run: |
-        ./ci.sh install
+      run: ./ci.sh script
     - name: Test
-      env:
-        GUIDESTAR_USERNAME: ${{ secrets.GUIDESTAR_USERNAME }}
-        GUIDESTAR_PASSWORD: ${{ secrets.GUIDESTAR_PASSWORD }}
-      run: |
-        docker build -t budgetkey-data-pipelines-tests -f tests/Dockerfile .
-        docker run -e GUIDESTAR_USERNAME -e GUIDESTAR_PASSWORD budgetkey-data-pipelines-tests
+      run: ./ci.sh test

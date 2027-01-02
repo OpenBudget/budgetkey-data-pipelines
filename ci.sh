@@ -24,6 +24,12 @@ elif [ "${1}" == "script" ]; then
     ! docker build --cache-from "${DOCKER_IMAGE}:latest" -t "${DOCKER_IMAGE}:latest" . && exit 1
     exit 0
 
+elif [ "${1}" == "test" ]; then
+    # tests/Dockerfile starts from ${DOCKER_IMAGE}:latest, which is the image that "script" has just built
+    docker build -t "${DOCKER_IMAGE}-tests" -f tests/Dockerfile . &&\
+    docker run --rm "${DOCKER_IMAGE}-tests"
+    exit $?
+
 elif [ "${1}" == "deploy" ]; then
     TAG="${GITHUB_SHA}"
     docker tag "${DOCKER_IMAGE}:latest" "${DOCKER_IMAGE}:${TAG}" &&\
