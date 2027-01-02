@@ -72,6 +72,13 @@ def test_each_file_switches_by_itself(storage):
     assert past_years.with_past_years(EXPLAIN, new) == [(2026, docs), (2027, new)]
 
 
+def test_the_same_file_is_not_saved_again(storage, monkeypatch):
+    current = data(2026, [1])
+    past_years.with_past_years(DATA, current)
+    monkeypatch.setattr(Storage, 'write', None)
+    assert past_years.with_past_years(DATA, current) == [(2026, current)]
+
+
 def test_smaller_file_does_not_replace_the_copy(storage):
     full = data(2026, [1, 2, 3])
     past_years.with_past_years(DATA, full)

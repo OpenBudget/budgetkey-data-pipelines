@@ -1,5 +1,4 @@
-import dataflows as DF
-
+"""Explains each change in a request, and the budget item that it changes, by an AI that reads the explanatory note"""
 from datapackage_pipelines_budgetkey.common.llm import complete
 
 def get_prompt(row, change_list):
@@ -108,6 +107,7 @@ def explain():
                 else:
                     if description not in prompt:
                         print('ROUGE DESCRIPTION:', description)
+            row['change_list'] = [dict(sorted(cli.items())) for cli in row['change_list']]
             yield row
         print(f'TOTAL: {TOTAL}')
         print(f'HITS: {HITS}')
@@ -115,23 +115,3 @@ def explain():
         print(f'ERRORS: {ERRORS}')
         print(f'SKIPPED: {SKIPPED}')
     return func
-
-def flow(*_):
-    return DF.Flow(
-        explain(),
-        DF.printer(),
-        DF.update_resource(-1, **{'dpp:streaming': True}),
-    )
-
-if __name__ == '__main__':
-    CHANGES_EXPLANATIONS_SOURCE_DATAPACKAGE = 'https://next.obudget.org/datapackages/budget/national/changes/full/datapackage.json'
-    import dataflows as DF
-    rows = DF.Flow(
-        DF.load(CHANGES_EXPLANATIONS_SOURCE_DATAPACKAGE),
-        DF.checkpoint('ai-describe-changes'),
-        DF.filter_rows(lambda row: row['year'] == 2024),
-        DF.filter_rows(lambda row: row['transaction_id'] == '2024/51-018'),
-    ).results()[0][0]
-    import pprint
-    pprint.pprint(explain()(rows[0]))
-    
